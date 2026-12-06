@@ -3,7 +3,6 @@ import { createClient } from '@supabase/supabase-js'
 import { createDefaultDbQuery, ensureEnvLoaded } from './_lib/db.js'
 import { getGoogleBooksApiKey } from './isbn.js'
 import { recordFeedEvent } from './feed.js'
-import { ensureUserProfileColumns } from './profile.js'
 import { saveBookToShelf, rateBook, removeBookFromShelf } from './shelves.js'
 import {
   getUserCollections,
@@ -197,17 +196,7 @@ export const listSeedUsers = async ({ queryFn } = {}) => {
     ORDER BY u.last_access DESC;
   `.trim()
 
-  let rows
-  try {
-    rows = await executeQuery(sql, [])
-  } catch (err) {
-    if (err?.code === '42703') {
-      await ensureUserProfileColumns(executeQuery)
-      rows = await executeQuery(sql, [])
-    } else {
-      throw err
-    }
-  }
+  const rows = await executeQuery(sql, [])
 
   return (rows || []).map((row) => ({
     userId: row.user_id,
@@ -305,17 +294,7 @@ export const createSeedUser = async ({ displayName, description = '', queryFn })
     RETURNING user_id, display_name, COALESCE(description, '') AS description, last_access;
   `.trim()
 
-  let rows
-  try {
-    rows = await executeQuery(insertSql, [userId, cleanName, cleanDesc, seedAuthId])
-  } catch (err) {
-    if (err?.code === '42703') {
-      await ensureUserProfileColumns(executeQuery)
-      rows = await executeQuery(insertSql, [userId, cleanName, cleanDesc, seedAuthId])
-    } else {
-      throw err
-    }
-  }
+  const rows = await executeQuery(insertSql, [userId, cleanName, cleanDesc, seedAuthId])
 
   const row = rows?.[0]
   return {

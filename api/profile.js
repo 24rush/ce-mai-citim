@@ -9,42 +9,6 @@ export const resolveBaseUrl = (req) => {
   return host ? `${proto}://${host}` : ''
 }
 
-export const ensureAuthUserIdColumn = async (queryFn) => {
-  try {
-    await queryFn('ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_user_id TEXT;')
-    await queryFn('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_user_id ON users (auth_user_id);')
-  } catch {
-    // Ignore schema update errors if table doesn't exist or already configured
-  }
-}
-
-export const ensureUserProfileColumns = async (queryFn) => {
-  await ensureAuthUserIdColumn(queryFn)
-  try {
-    await queryFn('ALTER TABLE users ADD COLUMN IF NOT EXISTS description VARCHAR(140) DEFAULT \'\';')
-  } catch {
-    // Ignore schema update errors
-  }
-}
-
-const withAutoMigrateProfile = async (executeQuery, fn) => {
-  try {
-    return await fn()
-  } catch (err) {
-    const msg = String(err?.message || '')
-    if (
-      err?.code === '42P01' ||
-      err?.code === '42703' ||
-      (msg.includes('relation') && msg.includes('does not exist')) ||
-      (msg.includes('column') && msg.includes('does not exist'))
-    ) {
-      await ensureUserProfileColumns(executeQuery)
-      return await fn()
-    }
-    throw err
-  }
-}
-
 export const updateUserProfile = async ({ userId, authUserId, displayName, description, queryFn }) => {
   const executeQuery = queryFn || (await createDefaultDbQuery())
 
@@ -85,14 +49,12 @@ export const updateUserProfile = async ({ userId, authUserId, displayName, descr
   values.push(cleanAuthId)
   const authIdParam = paramIdx++
 
-  await withAutoMigrateProfile(executeQuery, () =>
-    executeQuery(
-      `UPDATE users
-       SET ${updates.join(', ')}
-       WHERE ((user_id = $${userIdParam} AND $${userIdParam} <> '') OR (auth_user_id = $${authIdParam} AND $${authIdParam} <> ''))
-         AND COALESCE(auth_user_id, '') NOT LIKE 'seed:%';`,
-      values,
-    ),
+  await executeQuery(
+    `UPDATE users
+     SET ${updates.join(', ')}
+     WHERE ((user_id = $${userIdParam} AND $${userIdParam} <> '') OR (auth_user_id = $${authIdParam} AND $${authIdParam} <> ''))
+       AND COALESCE(auth_user_id, '') NOT LIKE 'seed:%';`,
+    values,
   )
 
   const result = { success: true }
@@ -128,16 +90,14 @@ export const syncUserProfile = async ({
   const cleanExistingId = String(existingUserId || '').trim()
   const isValidExistingId = /^[a-zA-Z0-9]{8}$/.test(cleanExistingId)
 
-  return withAutoMigrateProfile(executeQuery, async () => {
-    // 1. Check if user already exists for this auth_user_id
-    const existingUserRows = await executeQuery(
-      'SELECT user_id, display_name, auth_user_id, COALESCE(description, \'\') AS description FROM users WHERE auth_user_id = $1 LIMIT 1;',
+  // 1. Check & touch last_access in a single round-trip if user already exists for this auth_user_id
+  const existingUserRows = await executeQuery(
+      'UPDATE users SET last_access = NOW() WHERE auth_user_id = $1 RETURNING user_id, display_name, auth_user_id, COALESCE(description, \'\') AS description;',
       [cleanAuthId],
     )
 
     if (existingUserRows && existingUserRows.length > 0) {
       const row = existingUserRows[0]
-      await executeQuery('UPDATE users SET last_access = NOW() WHERE user_id = $1;', [row.user_id])
       const profileUrl = baseUrl ? `${baseUrl}/${row.user_id}` : `/${row.user_id}`
 
       let collections = []
@@ -235,7 +195,6 @@ export const syncUserProfile = async ({
       isNew: true,
       collections,
     }
-  })
 }
 
 export default async function handler(req, res) {

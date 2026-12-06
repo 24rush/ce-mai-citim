@@ -5,6 +5,10 @@ import {
   extractGoodreadsUserId,
   buildGoodreadsApiUrl,
   buildBookShareUrl,
+  buildCollectionShareUrl,
+  buildStandaloneBookShareUrl,
+  getBookIdFromBookPath,
+  getCollectionRouteIds,
   parseGoodreadsCsv,
   normalizeCsvBook,
   matchesShelf,
@@ -51,7 +55,6 @@ import collectionsHandler, {
 import feedHandler, {
   recordFeedEvent,
   getFeedEvents,
-  ensureFeedEventsTable,
 } from '../../api/feed.js'
 import adminHandler from '../../api/admin.js'
 
@@ -959,7 +962,7 @@ test('profile endpoint generates new profile url for new login user id and assoc
     if (sql.includes('ALTER TABLE') || sql.includes('CREATE UNIQUE INDEX')) {
       return []
     }
-    if (sql.includes('FROM users WHERE auth_user_id = $1')) {
+    if (sql.includes('WHERE auth_user_id = $1')) {
       const match = usersDb.find((u) => u.auth_user_id === values[0])
       return match ? [match] : []
     }
@@ -1012,7 +1015,7 @@ test('profile endpoint returns existing profile url when same auth user id logs 
     if (sql.includes('ALTER TABLE') || sql.includes('CREATE UNIQUE INDEX')) {
       return []
     }
-    if (sql.includes('FROM users WHERE auth_user_id = $1')) {
+    if (sql.includes('WHERE auth_user_id = $1')) {
       const match = usersDb.find((u) => u.auth_user_id === values[0])
       return match ? [match] : []
     }
@@ -1055,7 +1058,7 @@ test('profile endpoint claims unassociated existing user id when user logs in', 
     if (sql.includes('ALTER TABLE') || sql.includes('CREATE UNIQUE INDEX')) {
       return []
     }
-    if (sql.includes('FROM users WHERE auth_user_id = $1')) {
+    if (sql.includes('WHERE auth_user_id = $1')) {
       const match = usersDb.find((u) => u.auth_user_id === values[0])
       return match ? [match] : []
     }
@@ -1113,7 +1116,7 @@ test('profile endpoint defaults initial display name to email prefix without dom
     if (sql.includes('ALTER TABLE') || sql.includes('CREATE UNIQUE INDEX')) {
       return []
     }
-    if (sql.includes('FROM users WHERE auth_user_id = $1')) {
+    if (sql.includes('WHERE auth_user_id = $1')) {
       return []
     }
     if (sql.includes('INSERT INTO users')) {
@@ -1406,9 +1409,11 @@ test('removeBookFromShelf deletes entry from user_shelves table', async () => {
   assert.equal(result.removed, true)
   assert.equal(result.userId, 'user1234')
   assert.equal(result.bookId, 'book999')
-  assert.equal(executedQueries.length, 1)
+  assert.equal(executedQueries.length, 2)
   assert.match(executedQueries[0].sql, /DELETE FROM user_shelves/)
   assert.deepEqual(executedQueries[0].values, ['user1234', 'book999'])
+  assert.match(executedQueries[1].sql, /DELETE FROM feed_events/)
+  assert.deepEqual(executedQueries[1].values, ['user1234', 'book999'])
 })
 
 test('shelves handler handles GET, POST, DELETE, and rejects unsupported methods', async () => {
@@ -2676,13 +2681,13 @@ test('collections endpoint creates collections, adds books, lists user & explore
         },
       ]
     }
-      if (sqlText.includes('SELECT collection_id, user_id, title') || sqlText.includes('verified_collection')) {
+      if ((sqlText.includes('SELECT collection_id, user_id, title') && !sqlText.includes('FROM top_collections')) || sqlText.includes('verified_collection')) {
         return [{ collection_count: 1, collection_id: 101, user_id: 'abcd1234', title: 'Top SF' }]
       }
       if (sqlText.includes('DELETE FROM collection_books')) {
         return [{ collection_id: 101, book_id: 'gb_dune' }]
       }
-      if (sqlText.includes('FROM collections c')) {
+      if (sqlText.includes('FROM collections c') || sqlText.includes('FROM top_collections c')) {
         return [
           {
             collection_id: 101,
@@ -3769,6 +3774,258 @@ test('feed merges shelf_add events per (user_id, book_id) and keeps other users 
   assert.equal(result.events[0].metadata.shelf, 'read')
   assert.equal(result.events[1].id, '28')
   assert.equal(result.events[1].user.displayName, 'Elena')
+})
+
+test('collections endpoint favourites, unfavourites, and lists favourites', async () => {
+  const favoritesSet = new Set()
+
+  const mockDbQuery = async (sql, values = []) => {
+    if (sql.includes('INSERT INTO collection_favorites')) {
+      const [userId, colId] = values
+      favoritesSet.add(`${userId}:${colId}`)
+      return [{ collection_id: Number(colId) }]
+    }
+    if (sql.includes('DELETE FROM collection_favorites')) {
+      const [userId, colId] = values
+      const existed = favoritesSet.delete(`${userId}:${colId}`)
+      return existed ? [{ collection_id: Number(colId) }] : []
+    }
+    if (sql.includes('FROM collection_favorites cf')) {
+      return [...favoritesSet].map((key) => {
+        const [, colId] = key.split(':')
+        return {
+          collection_id: Number(colId),
+          user_id: 'other888',
+          collection_title: 'Curated SF',
+          collection_description: 'Best SF picks',
+          is_private: false,
+          collection_created_at: '2026-12-01T10:00:00Z',
+          display_name: 'Elena',
+          book_id: 'gb_dune',
+          title: 'Dune',
+          author: 'Frank Herbert',
+          isbn: '9780441172719',
+          cover_url: '',
+        }
+      })
+    }
+    return []
+  }
+
+  // 1. Favourite a collection (auto-creates collection_favorites on 42P01)
+  const resFav = createMockRes()
+  await collectionsHandler(
+    {
+      method: 'POST',
+      body: { action: 'favorite', userId: 'user1234', collectionId: '42' },
+      dbQuery: mockDbQuery,
+    },
+    resFav,
+  )
+  assert.equal(resFav.statusCode, 200)
+  assert.equal(resFav.payload.favorite, true)
+
+  // 2. List favourite collections
+  const resList = createMockRes()
+  await collectionsHandler(
+    {
+      method: 'GET',
+      query: { userId: 'user1234', favorites: 'true' },
+      dbQuery: mockDbQuery,
+    },
+    resList,
+  )
+  assert.equal(resList.statusCode, 200)
+  assert.equal(resList.payload.collections.length, 1)
+  assert.equal(resList.payload.collections[0].title, 'Curated SF')
+  assert.equal(resList.payload.collections[0].username, 'Elena')
+
+  // 3. Unfavourite
+  const resUnfav = createMockRes()
+  await collectionsHandler(
+    {
+      method: 'POST',
+      body: { action: 'unfavorite', userId: 'user1234', collectionId: '42' },
+      dbQuery: mockDbQuery,
+    },
+    resUnfav,
+  )
+  assert.equal(resUnfav.statusCode, 200)
+  assert.equal(resUnfav.payload.favorite, false)
+  assert.equal(resUnfav.payload.removed, true)
+})
+
+test('buildCollectionShareUrl and getCollectionRouteIds support collection and collection-book URLs', () => {
+  assert.equal(
+    buildCollectionShareUrl('user1234', '42', 'https://example.com'),
+    'https://example.com/user1234/collections/42',
+  )
+  assert.deepEqual(getCollectionRouteIds('/user1234/collections/42'), {
+    collectionId: '42',
+    bookId: '',
+  })
+  assert.deepEqual(getCollectionRouteIds('/user1234/collections/42/gb_dune'), {
+    collectionId: '42',
+    bookId: 'gb_dune',
+  })
+  assert.deepEqual(getCollectionRouteIds('/user1234/read/999'), {
+    collectionId: '',
+    bookId: '',
+  })
+})
+
+test('collections endpoint GET ?collectionId enforces privacy for non-owners', async () => {
+  const sampleCollections = [
+    {
+      collection_id: 10,
+      user_id: 'owner111',
+      collection_title: 'Secret Shelf',
+      collection_description: 'Private notes',
+      is_private: true,
+      collection_created_at: '2026-12-01T10:00:00Z',
+      display_name: 'Owner',
+      favorite_count: 0,
+      book_id: 'b1',
+      title: 'Hidden Book',
+      author: 'Anon',
+      isbn: '',
+      cover_url: '',
+    },
+    {
+      collection_id: 20,
+      user_id: 'owner111',
+      collection_title: 'Public Shelf',
+      collection_description: 'Shared picks',
+      is_private: false,
+      collection_created_at: '2026-12-01T10:00:00Z',
+      display_name: 'Owner',
+      favorite_count: 3,
+      book_id: 'b2',
+      title: 'Public Book',
+      author: 'Author',
+      isbn: '',
+      cover_url: '',
+    },
+  ]
+
+  const mockDbQuery = async (sql, values = []) => {
+    if (sql.includes('WHERE c.collection_id = $1::bigint')) {
+      const [colId, viewerId] = values
+      return sampleCollections.filter(
+        (c) =>
+          String(c.collection_id) === String(colId) &&
+          (!c.is_private || (viewerId && c.user_id === viewerId)),
+      )
+    }
+    return []
+  }
+
+  // Non-owner requesting private collection -> 404
+  const resPrivateOther = createMockRes()
+  await collectionsHandler(
+    { method: 'GET', query: { collectionId: '10', viewerUserId: 'other999' }, dbQuery: mockDbQuery },
+    resPrivateOther,
+  )
+  assert.equal(resPrivateOther.statusCode, 404)
+
+  // Anonymous requesting private collection -> 404
+  const resPrivateAnon = createMockRes()
+  await collectionsHandler(
+    { method: 'GET', query: { collectionId: '10' }, dbQuery: mockDbQuery },
+    resPrivateAnon,
+  )
+  assert.equal(resPrivateAnon.statusCode, 404)
+
+  // Owner requesting private collection -> 200
+  const resPrivateOwner = createMockRes()
+  await collectionsHandler(
+    { method: 'GET', query: { collectionId: '10', viewerUserId: 'owner111' }, dbQuery: mockDbQuery },
+    resPrivateOwner,
+  )
+  assert.equal(resPrivateOwner.statusCode, 200)
+  assert.equal(resPrivateOwner.payload.collection.title, 'Secret Shelf')
+
+  // Anonymous requesting public collection -> 200
+  const resPublicAnon = createMockRes()
+  await collectionsHandler(
+    { method: 'GET', query: { collectionId: '20' }, dbQuery: mockDbQuery },
+    resPublicAnon,
+  )
+  assert.equal(resPublicAnon.statusCode, 200)
+  assert.equal(resPublicAnon.payload.collection.title, 'Public Shelf')
+  assert.equal(resPublicAnon.payload.collection.favoriteCount, 3)
+})
+
+test('buildStandaloneBookShareUrl and getBookIdFromBookPath support /book/:bookId URLs', () => {
+  assert.equal(
+    buildStandaloneBookShareUrl('gb_dune', 'https://example.com'),
+    'https://example.com/book/gb_dune',
+  )
+  assert.equal(getBookIdFromBookPath('/book/gb_dune'), 'gb_dune')
+  assert.equal(getBookIdFromBookPath('/user1234/read/999'), '')
+  assert.deepEqual(getRouteStateFromPath('/book/gb_dune'), {
+    userId: '',
+    shelf: 'read',
+    bookId: '',
+  })
+})
+
+test('feed endpoint GET ?bookId returns book details and 404 when missing', async () => {
+  const mockDbQuery = async (sql, values = []) => {
+    if (sql.includes('WHERE b.book_id = $1')) {
+      if (values[0] === 'gb_dune') {
+        return [
+          {
+            book_id: 'gb_dune',
+            title: 'Dune',
+            author: 'Frank Herbert',
+            isbn: '9780441172719',
+            publisher: 'Ace',
+            binding: 'Paperback',
+            number_of_pages: 688,
+            original_publication_year: 1965,
+            description: 'Arrakis',
+            main_category: 'Fiction',
+            cover_url: 'https://covers.example.com/dune.jpg',
+          },
+        ]
+      }
+      return []
+    }
+    return []
+  }
+
+  const resFound = createMockRes()
+  await feedHandler({ method: 'GET', query: { bookId: 'gb_dune' }, dbQuery: mockDbQuery }, resFound)
+  assert.equal(resFound.statusCode, 200)
+  assert.equal(resFound.payload.book.title, 'Dune')
+  assert.equal(resFound.payload.book.imageUrl, 'https://covers.example.com/dune.jpg')
+
+  const resMissing = createMockRes()
+  await feedHandler({ method: 'GET', query: { bookId: 'missing' }, dbQuery: mockDbQuery }, resMissing)
+  assert.equal(resMissing.statusCode, 404)
+})
+
+test('removeBookFromShelf deletes corresponding shelf_add feed event', async () => {
+  let deletedFeedParams = null
+  const mockDbQuery = async (sql, values = []) => {
+    if (sql.includes('DELETE FROM user_shelves')) {
+      return [{ user_id: values[0], book_id: values[1] }]
+    }
+    if (sql.includes('DELETE FROM feed_events') && sql.includes("event_type = 'shelf_add'")) {
+      deletedFeedParams = values
+      return [{ id: 101 }]
+    }
+    return []
+  }
+
+  const result = await removeBookFromShelf({
+    userId: 'user1234',
+    bookId: 'gb_dune',
+    queryFn: mockDbQuery,
+  })
+  assert.equal(result.removed, true)
+  assert.deepEqual(deletedFeedParams, ['user1234', 'gb_dune'])
 })
 
 

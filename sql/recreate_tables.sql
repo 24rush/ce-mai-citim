@@ -1,5 +1,6 @@
 -- Drop existing tables in reverse dependency order
 DROP TABLE IF EXISTS feed_events CASCADE;
+DROP TABLE IF EXISTS collection_favorites CASCADE;
 DROP TABLE IF EXISTS collection_books CASCADE;
 DROP TABLE IF EXISTS collections CASCADE;
 DROP TABLE IF EXISTS user_shelves CASCADE;
@@ -101,5 +102,15 @@ CREATE TABLE feed_events (
 
 CREATE INDEX idx_feed_events_created_at ON feed_events (created_at DESC);
 CREATE INDEX idx_feed_events_user_id ON feed_events (user_id);
+
+-- 8. Collection favorites table (collections saved by a user, owned by other users)
+CREATE TABLE collection_favorites (
+  user_id VARCHAR(8) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  collection_id BIGINT NOT NULL REFERENCES collections(collection_id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, collection_id)
+);
+
+CREATE INDEX idx_collection_favorites_user_id ON collection_favorites (user_id, created_at DESC);
 
 

@@ -1,4 +1,4 @@
-const RESERVED_SEGMENTS = new Set(['read', 'to-read', 'currently-reading', 'did-not-finish', 'collections', 'api', 'goodreads', 'admin'])
+const RESERVED_SEGMENTS = new Set(['read', 'to-read', 'currently-reading', 'did-not-finish', 'collections', 'book', 'api', 'goodreads', 'admin'])
 
 export const USER_ID_COOKIE_NAME = 'userId'
 
@@ -89,6 +89,41 @@ export const buildBookShareUrl = (userId, shelf, bookId, origin = window.locatio
   }
 
   return `${origin.replace(/\/$/, '')}/${userId}/${shelf}/${encodeURIComponent(bookId)}`
+}
+
+export const buildCollectionShareUrl = (userId, collectionId, origin = window.location.origin) => {
+  if (!userId || !collectionId) {
+    return ''
+  }
+
+  return `${origin.replace(/\/$/, '')}/${userId}/collections/${encodeURIComponent(collectionId)}`
+}
+
+export const getCollectionRouteIds = (pathname = typeof window !== 'undefined' ? window.location.pathname : '') => {
+  const segments = String(pathname || '').split('/').filter(Boolean)
+  if (segments[1] !== 'collections') {
+    return { collectionId: '', bookId: '' }
+  }
+  return {
+    collectionId: segments[2] ? decodeURIComponent(segments[2]) : '',
+    bookId: segments[3] ? decodeURIComponent(segments[3]) : '',
+  }
+}
+
+export const buildStandaloneBookShareUrl = (bookId, origin = window.location.origin) => {
+  if (!bookId) {
+    return ''
+  }
+
+  return `${origin.replace(/\/$/, '')}/book/${encodeURIComponent(bookId)}`
+}
+
+export const getBookIdFromBookPath = (pathname = typeof window !== 'undefined' ? window.location.pathname : '') => {
+  const segments = String(pathname || '').split('/').filter(Boolean)
+  if (segments[0]?.toLowerCase() !== 'book') {
+    return ''
+  }
+  return segments[1] ? decodeURIComponent(segments[1]) : ''
 }
 
 export const cleanCsvValue = (value) => {

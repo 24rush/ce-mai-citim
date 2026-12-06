@@ -1,29 +1,5 @@
 import { createDefaultDbQuery } from './_lib/db.js'
 
-let tableEnsured = false
-
-export const ensureFeedEventsTable = async (executeQuery) => {
-  if (tableEnsured) return
-  await executeQuery(`
-    CREATE TABLE IF NOT EXISTS feed_events (
-      id BIGSERIAL PRIMARY KEY,
-      user_id VARCHAR(8) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-      event_type VARCHAR(32) NOT NULL,
-      book_id VARCHAR(64) REFERENCES books(book_id) ON DELETE CASCADE,
-      collection_id BIGINT REFERENCES collections(collection_id) ON DELETE CASCADE,
-      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `.trim())
-  await executeQuery(`
-    CREATE INDEX IF NOT EXISTS idx_feed_events_created_at ON feed_events (created_at DESC);
-  `.trim())
-  await executeQuery(`
-    CREATE INDEX IF NOT EXISTS idx_feed_events_user_id ON feed_events (user_id);
-  `.trim())
-  tableEnsured = true
-}
-
 export const recordFeedEvent = async ({
   userId,
   eventType,
@@ -119,23 +95,34 @@ export const recordFeedEvent = async ({
       JSON.stringify(metadata || {}),
     ]
 
-    let rows
-    try {
-      rows = await executeQuery(writeSql, params)
-    } catch (err) {
-      const msg = String(err?.message || '')
-      if (err?.code === '42P01' || (msg.includes('relation') && msg.includes('does not exist'))) {
-        await ensureFeedEventsTable(executeQuery)
-        rows = await executeQuery(writeSql, params)
-      } else {
-        throw err
-      }
-    }
+    const rows = await executeQuery(writeSql, params)
 
     return rows?.[0] || null
   } catch (err) {
     console.warn('Failed to record feed event:', err?.message || err)
     return null
+  }
+}
+
+export const removeShelfFeedEvent = async ({ userId, bookId, queryFn }) => {
+  try {
+    const cleanUserId = String(userId || '').trim()
+    const cleanBookId = String(bookId || '').trim()
+    if (!cleanUserId || !cleanBookId) return 0
+
+    const executeQuery = queryFn || (await createDefaultDbQuery())
+    const rows = await executeQuery(
+      `DELETE FROM feed_events
+       WHERE user_id = $1
+         AND book_id = $2
+         AND event_type = 'shelf_add'
+       RETURNING id;`.trim(),
+      [cleanUserId, cleanBookId],
+    )
+    return rows?.length || 0
+  } catch (err) {
+    console.warn('Failed to remove shelf feed event:', err?.message || err)
+    return 0
   }
 }
 
@@ -188,6 +175,7 @@ export const getFeedEvents = async ({
       col.title AS collection_title,
       col.description AS collection_description,
       col.is_private AS collection_is_private,
+      COALESCE((SELECT COUNT(*)::int FROM collection_favorites cf_count WHERE cf_count.collection_id = fe.collection_id), 0) AS collection_favorite_count,
       fe.metadata,
       fe.created_at
     FROM feed_events fe
@@ -200,18 +188,7 @@ export const getFeedEvents = async ({
     LIMIT $${paramIdx};
   `.trim()
 
-  let rows
-  try {
-    rows = await executeQuery(sql, values)
-  } catch (err) {
-    const msg = String(err?.message || '')
-    if (err?.code === '42P01' || (msg.includes('relation') && msg.includes('does not exist'))) {
-      await ensureFeedEventsTable(executeQuery)
-      rows = await executeQuery(sql, values)
-    } else {
-      throw err
-    }
-  }
+  const rows = await executeQuery(sql, values)
 
   const seenCollectionDayKeys = new Set()
   const seenUserShelfAddKeys = new Set()
@@ -336,6 +313,7 @@ export const getFeedEvents = async ({
             title: row.collection_title || '',
             description: row.collection_description || '',
             isPrivate: Boolean(row.collection_is_private),
+            favoriteCount: Number(row.collection_favorite_count) || 0,
             books: eventCollectionBooks,
           }
         : null,
@@ -348,6 +326,51 @@ export const getFeedEvents = async ({
     count: events.length,
     hasMore: events.length === cleanLimit,
     nextCursor: events.length > 0 ? events[events.length - 1].createdAt : null,
+  }
+}
+
+export const getBookById = async ({ bookId, queryFn }) => {
+  const cleanBookId = String(bookId || '').trim()
+  if (!cleanBookId) return null
+
+  const executeQuery = queryFn || (await createDefaultDbQuery())
+  const rows = await executeQuery(
+    `SELECT
+      b.book_id,
+      b.title,
+      b.author,
+      b.isbn,
+      b.publisher,
+      b.binding,
+      b.number_of_pages,
+      b.original_publication_year,
+      b.description,
+      b.main_category,
+      COALESCE(cov.url, '') AS cover_url
+    FROM books b
+    LEFT JOIN covers cov ON cov.isbn = b.isbn AND b.isbn IS NOT NULL AND b.isbn <> ''
+    WHERE b.book_id = $1
+    LIMIT 1;`.trim(),
+    [cleanBookId],
+  )
+
+  const row = rows?.[0]
+  if (!row) return null
+
+  return {
+    id: row.book_id,
+    bookId: row.book_id,
+    title: row.title || '',
+    author: row.author || '',
+    isbn: row.isbn || '',
+    publisher: row.publisher || '',
+    binding: row.binding || '',
+    pages: row.number_of_pages || 0,
+    publishedYear: row.original_publication_year || 0,
+    description: row.description || '',
+    mainCategory: row.main_category || '',
+    coverUrl: row.cover_url || '',
+    imageUrl: row.cover_url || '',
   }
 }
 
@@ -364,6 +387,17 @@ export default async function handler(req, res) {
 
   try {
     const executeQuery = req.dbQuery || (await createDefaultDbQuery())
+    const bookId = req.query?.bookId ? String(req.query.bookId).trim() : null
+
+    if (bookId) {
+      const book = await getBookById({ bookId, queryFn: executeQuery })
+      res.setHeader('Cache-Control', 'no-store')
+      if (!book) {
+        return res.status(404).json({ error: 'Book not found.' })
+      }
+      return res.status(200).json({ success: true, book })
+    }
+
     const limit = req.query?.limit ? parseInt(req.query.limit, 10) : 20
     const before = req.query?.before ? String(req.query.before).trim() : null
     const userId = req.query?.userId ? String(req.query.userId).trim() : null

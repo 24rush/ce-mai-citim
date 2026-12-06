@@ -20,75 +20,6 @@ const mapCollectionRowToBook = (row, index) =>
     index,
   )
 
-let tablesEnsured = false
-const ensureCollectionsTables = async (executeQuery) => {
-  if (tablesEnsured) return
-  try {
-    await executeQuery(`
-      CREATE TABLE IF NOT EXISTS users (
-        user_id VARCHAR(8) PRIMARY KEY,
-        display_name TEXT DEFAULT '',
-        auth_user_id TEXT,
-        description VARCHAR(140) DEFAULT '',
-        last_access TIMESTAMPTZ DEFAULT NOW()
-      );
-    `.trim())
-  } catch {
-    // Ignore schema update errors if users table is already managed
-  }
-  await executeQuery(`
-    CREATE TABLE IF NOT EXISTS collections (
-      collection_id BIGSERIAL PRIMARY KEY,
-      user_id VARCHAR(8) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-      title TEXT NOT NULL,
-      description VARCHAR(140) DEFAULT '',
-      is_private BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `.trim())
-  await executeQuery(`
-    ALTER TABLE collections ADD COLUMN IF NOT EXISTS description VARCHAR(140) DEFAULT '';
-  `.trim())
-  await executeQuery(`
-    ALTER TABLE collections ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT FALSE;
-  `.trim())
-  await executeQuery(`
-    CREATE INDEX IF NOT EXISTS idx_collections_user_id ON collections (user_id);
-  `.trim())
-  await executeQuery(`
-    CREATE TABLE IF NOT EXISTS collection_books (
-      id BIGSERIAL PRIMARY KEY,
-      collection_id BIGINT NOT NULL REFERENCES collections(collection_id) ON DELETE CASCADE,
-      book_id VARCHAR(64) NOT NULL REFERENCES books(book_id) ON DELETE CASCADE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CONSTRAINT uq_collection_books UNIQUE (collection_id, book_id)
-    );
-  `.trim())
-  await executeQuery(`
-    CREATE INDEX IF NOT EXISTS idx_collection_books_collection_id ON collection_books (collection_id);
-  `.trim())
-  tablesEnsured = true
-}
-
-const withAutoMigrate = async (executeQuery, fn) => {
-  try {
-    return await fn()
-  } catch (err) {
-    const msg = String(err?.message || '')
-    if (
-      err?.code === '42P01' ||
-      err?.code === '42703' ||
-      (msg.includes('relation') && msg.includes('does not exist')) ||
-      (msg.includes('column') && msg.includes('does not exist'))
-    ) {
-      await ensureCollectionsTables(executeQuery)
-      return await fn()
-    }
-    throw err
-  }
-}
-
 const groupRowsIntoCollections = (rows = []) => {
   const map = new Map()
   for (const row of rows) {
@@ -103,6 +34,7 @@ const groupRowsIntoCollections = (rows = []) => {
         description: row.collection_description || '',
         isPrivate: Boolean(row.is_private),
         createdAt: row.collection_created_at,
+        favoriteCount: Number(row.favorite_count) || 0,
         books: [],
       })
     }
@@ -130,6 +62,7 @@ export const getUserCollections = async ({ userId, includePrivate = true, queryF
       c.is_private,
       c.created_at AS collection_created_at,
       COALESCE(u.display_name, '') AS display_name,
+      COALESCE((SELECT COUNT(*)::int FROM collection_favorites cf_count WHERE cf_count.collection_id = c.collection_id), 0) AS favorite_count,
       b.book_id,
       b.title,
       b.author,
@@ -152,8 +85,150 @@ export const getUserCollections = async ({ userId, includePrivate = true, queryF
     ORDER BY c.created_at DESC, cb.created_at DESC;
   `.trim()
 
-  const rows = await withAutoMigrate(executeQuery, () => executeQuery(sql, [cleanUserId]))
+  const rows = await executeQuery(sql, [cleanUserId])
   return groupRowsIntoCollections(rows)
+}
+
+export const getCollectionById = async ({ collectionId, viewerUserId = '', queryFn }) => {
+  const cleanCollectionId = String(collectionId || '').trim()
+  if (!cleanCollectionId || !/^\d+$/.test(cleanCollectionId)) {
+    throw new Error('Collection id is required.')
+  }
+
+  const cleanViewerId = String(viewerUserId || '').trim()
+  const executeQuery = queryFn || (await createDefaultDbQuery())
+  const sql = `
+    SELECT
+      c.collection_id,
+      c.user_id,
+      c.title AS collection_title,
+      c.description AS collection_description,
+      c.is_private,
+      c.created_at AS collection_created_at,
+      COALESCE(u.display_name, '') AS display_name,
+      COALESCE((SELECT COUNT(*)::int FROM collection_favorites cf_count WHERE cf_count.collection_id = c.collection_id), 0) AS favorite_count,
+      b.book_id,
+      b.title,
+      b.author,
+      b.isbn,
+      b.publisher,
+      b.binding,
+      b.number_of_pages,
+      b.original_publication_year,
+      b.description,
+      b.main_category,
+      cb.created_at AS book_added_at,
+      COALESCE(cv.url, '') AS cover_url
+    FROM collections c
+    LEFT JOIN users u ON u.user_id = c.user_id
+    LEFT JOIN collection_books cb ON cb.collection_id = c.collection_id
+    LEFT JOIN books b ON b.book_id = cb.book_id
+    LEFT JOIN covers cv ON cv.isbn = b.isbn AND b.isbn IS NOT NULL AND b.isbn <> ''
+    WHERE c.collection_id = $1::bigint
+      AND (c.is_private = FALSE OR ($2 <> '' AND c.user_id = $2::varchar(8)))
+    ORDER BY cb.created_at DESC;
+  `.trim()
+
+  const rows = await executeQuery(sql, [cleanCollectionId, cleanViewerId])
+  const collections = groupRowsIntoCollections(rows)
+  return collections[0] || null
+}
+
+export const getFavoriteCollections = async ({ userId, queryFn }) => {
+  const cleanUserId = String(userId || '').trim()
+  if (!cleanUserId || !/^[a-zA-Z0-9]{8}$/.test(cleanUserId)) {
+    throw new Error('A valid 8-character user id is required.')
+  }
+
+  const executeQuery = queryFn || (await createDefaultDbQuery())
+  const sql = `
+    SELECT
+      c.collection_id,
+      c.user_id,
+      c.title AS collection_title,
+      c.description AS collection_description,
+      c.is_private,
+      c.created_at AS collection_created_at,
+      COALESCE(u.display_name, '') AS display_name,
+      COALESCE((SELECT COUNT(*)::int FROM collection_favorites cf_count WHERE cf_count.collection_id = c.collection_id), 0) AS favorite_count,
+      b.book_id,
+      b.title,
+      b.author,
+      b.isbn,
+      b.publisher,
+      b.binding,
+      b.number_of_pages,
+      b.original_publication_year,
+      b.description,
+      b.main_category,
+      cb.created_at AS book_added_at,
+      COALESCE(cv.url, '') AS cover_url
+    FROM collection_favorites cf
+    JOIN collections c ON c.collection_id = cf.collection_id
+    LEFT JOIN users u ON u.user_id = c.user_id
+    LEFT JOIN collection_books cb ON cb.collection_id = c.collection_id
+    LEFT JOIN books b ON b.book_id = cb.book_id
+    LEFT JOIN covers cv ON cv.isbn = b.isbn AND b.isbn IS NOT NULL AND b.isbn <> ''
+    WHERE cf.user_id = $1
+      AND (c.is_private = FALSE OR c.user_id = $1)
+    ORDER BY cf.created_at DESC, cb.created_at DESC;
+  `.trim()
+
+  const rows = await executeQuery(sql, [cleanUserId])
+  return groupRowsIntoCollections(rows)
+}
+
+export const setCollectionFavorite = async ({ userId, collectionId, favorite = true, queryFn }) => {
+  const cleanUserId = String(userId || '').trim()
+  if (!cleanUserId || !/^[a-zA-Z0-9]{8}$/.test(cleanUserId)) {
+    throw new Error('A valid 8-character user id is required.')
+  }
+
+  const cleanCollectionId = String(collectionId || '').trim()
+  if (!cleanCollectionId || !/^\d+$/.test(cleanCollectionId)) {
+    throw new Error('Collection id is required.')
+  }
+
+  const executeQuery = queryFn || (await createDefaultDbQuery())
+
+  if (!favorite) {
+    const rows = await executeQuery(
+      'DELETE FROM collection_favorites WHERE user_id = $1 AND collection_id = $2 RETURNING collection_id;',
+      [cleanUserId, cleanCollectionId],
+    )
+    return {
+      success: true,
+      collectionId: cleanCollectionId,
+      favorite: false,
+      removed: Boolean(rows && rows.length > 0),
+    }
+  }
+
+  const sql = `
+    INSERT INTO collection_favorites (user_id, collection_id)
+    SELECT $1::varchar(8), c.collection_id
+    FROM collections c
+    WHERE c.collection_id = $2::bigint
+      AND c.user_id <> $1::varchar(8)
+      AND c.is_private = FALSE
+    ON CONFLICT (user_id, collection_id) DO NOTHING
+    RETURNING collection_id;
+  `.trim()
+
+  const rows = await executeQuery(sql, [cleanUserId, cleanCollectionId])
+
+  if (!rows || rows.length === 0) {
+    // Either already favourited or the collection is not eligible
+    const existing = await executeQuery(
+      'SELECT 1 FROM collection_favorites WHERE user_id = $1 AND collection_id = $2 LIMIT 1;',
+      [cleanUserId, cleanCollectionId],
+    )
+    if (!existing || existing.length === 0) {
+      throw new Error('Collection not found or cannot be favourited.')
+    }
+  }
+
+  return { success: true, collectionId: cleanCollectionId, favorite: true }
 }
 
 export const getUserCollectionSummaries = async ({ userId, queryFn }) => {
@@ -163,11 +238,9 @@ export const getUserCollectionSummaries = async ({ userId, queryFn }) => {
   }
 
   const executeQuery = queryFn || (await createDefaultDbQuery())
-  const rows = await withAutoMigrate(executeQuery, () =>
-    executeQuery(
-      'SELECT collection_id, title FROM collections WHERE user_id = $1 ORDER BY created_at DESC;',
-      [cleanUserId],
-    ),
+  const rows = await executeQuery(
+    'SELECT collection_id, title FROM collections WHERE user_id = $1 ORDER BY created_at DESC;',
+    [cleanUserId],
   )
   return (rows || []).map((r) => ({ id: String(r.collection_id), title: r.title }))
 }
@@ -197,15 +270,20 @@ export const getBookCollectionIds = async ({ userId, bookId, isbn = '', queryFn 
       );
   `.trim()
 
-  const rows = await withAutoMigrate(executeQuery, () =>
-    executeQuery(sql, [cleanUserId, cleanBookId, cleanIsbn]),
-  )
+  const rows = await executeQuery(sql, [cleanUserId, cleanBookId, cleanIsbn])
   return (rows || []).map((r) => String(r.collection_id))
 }
 
 export const getExploreCollections = async ({ queryFn } = {}) => {
   const executeQuery = queryFn || (await createDefaultDbQuery())
   const sql = `
+    WITH top_collections AS (
+      SELECT collection_id, user_id, title, description, is_private, created_at
+      FROM collections
+      WHERE is_private = FALSE
+      ORDER BY created_at DESC
+      LIMIT 30
+    )
     SELECT
       c.collection_id,
       c.user_id,
@@ -214,6 +292,7 @@ export const getExploreCollections = async ({ queryFn } = {}) => {
       c.is_private,
       c.created_at AS collection_created_at,
       COALESCE(u.display_name, '') AS display_name,
+      COALESCE((SELECT COUNT(*)::int FROM collection_favorites cf_count WHERE cf_count.collection_id = c.collection_id), 0) AS favorite_count,
       b.book_id,
       b.title,
       b.author,
@@ -226,16 +305,15 @@ export const getExploreCollections = async ({ queryFn } = {}) => {
       b.main_category,
       cb.created_at AS book_added_at,
       COALESCE(cv.url, '') AS cover_url
-    FROM collections c
+    FROM top_collections c
     LEFT JOIN users u ON u.user_id = c.user_id
     LEFT JOIN collection_books cb ON cb.collection_id = c.collection_id
     LEFT JOIN books b ON b.book_id = cb.book_id
     LEFT JOIN covers cv ON cv.isbn = b.isbn AND b.isbn IS NOT NULL AND b.isbn <> ''
-    WHERE c.is_private = FALSE
     ORDER BY c.created_at DESC, cb.created_at DESC;
   `.trim()
 
-  const rows = await withAutoMigrate(executeQuery, () => executeQuery(sql, []))
+  const rows = await executeQuery(sql, [])
   return groupRowsIntoCollections(rows)
 }
 
@@ -273,9 +351,7 @@ export const createCollection = async ({
     RETURNING collection_id, user_id, title, description, is_private, created_at;
     `.trim()
 
-  const rows = await withAutoMigrate(executeQuery, () =>
-    executeQuery(sql, [cleanUserId, cleanTitle, cleanDescription, privateFlag]),
-  )
+  const rows = await executeQuery(sql, [cleanUserId, cleanTitle, cleanDescription, privateFlag])
   const row = rows?.[0]
 
   return {
@@ -350,20 +426,18 @@ export const addBookToCollection = async ({
     RETURNING book_id;
   `.trim()
 
-  await withAutoMigrate(executeQuery, () =>
-    executeQuery(upsertBookSql, [
-      cleanBookId,
-      title,
-      author,
-      isbn,
-      publisher,
-      binding,
-      pages,
-      publishedYear,
-      description,
-      mainCategory,
-    ]),
-  )
+  await executeQuery(upsertBookSql, [
+    cleanBookId,
+    title,
+    author,
+    isbn,
+    publisher,
+    binding,
+    pages,
+    publishedYear,
+    description,
+    mainCategory,
+  ])
 
   // Step 2: Verify user owns the collection and link book to collection in a single round-trip
   const linkSql = `
@@ -479,9 +553,7 @@ export const addBookToCollection = async ({
     RETURNING collection_id, book_id;
   `.trim()
 
-      const rows = await withAutoMigrate(executeQuery, () =>
-        executeQuery(sql, [cleanCollectionId, cleanBookId, cleanUserId, cleanIsbn]),
-      )
+      const rows = await executeQuery(sql, [cleanCollectionId, cleanBookId, cleanUserId, cleanIsbn])
 
       return {
         success: true,
@@ -509,9 +581,7 @@ export const addBookToCollection = async ({
     RETURNING collection_id;
   `.trim()
 
-      const rows = await withAutoMigrate(executeQuery, () =>
-        executeQuery(sql, [cleanCollectionId, cleanUserId]),
-      )
+      const rows = await executeQuery(sql, [cleanCollectionId, cleanUserId])
 
       return {
         success: true,
@@ -583,9 +653,7 @@ export const addBookToCollection = async ({
   `.trim()
 
       const executeQuery = queryFn || (await createDefaultDbQuery())
-      const rows = await withAutoMigrate(executeQuery, () =>
-        executeQuery(sql, values),
-      )
+      const rows = await executeQuery(sql, values)
 
       if (!rows || rows.length === 0) {
         throw new Error('Collection not found or unauthorized.')
@@ -650,16 +718,38 @@ export const addBookToCollection = async ({
       if (req.method === 'GET') {
         const explore = req.query?.explore === 'true' || req.query?.explore === '1'
         const userId = String(req.query?.userId || '').trim()
+        const viewerUserId = String(req.query?.viewerUserId || '').trim()
+        const collectionIdParam = String(req.query?.collectionId || '').trim()
         const summary = req.query?.summary === 'true' || req.query?.summary === '1'
         const bookId = req.query?.bookId ? String(req.query.bookId).trim() : ''
         const isbn = req.query?.isbn ? String(req.query.isbn).trim() : ''
-        const includePrivate =
+        const rawIncludePrivate =
           req.query?.includePrivate === undefined
             ? true
             : req.query?.includePrivate !== 'false' && req.query?.includePrivate !== '0'
+        const includePrivate = viewerUserId ? rawIncludePrivate && viewerUserId === userId : rawIncludePrivate
 
         try {
           const executeQuery = req.dbQuery || (await createDefaultDbQuery())
+
+          if (collectionIdParam) {
+            const collection = await getCollectionById({
+              collectionId: collectionIdParam,
+              viewerUserId,
+              queryFn: executeQuery,
+            })
+            res.setHeader('Cache-Control', 'no-store')
+            if (!collection) {
+              return res.status(404).json({ error: 'Collection not found.' })
+            }
+            return res.status(200).json({ success: true, collection })
+          }
+
+          if (req.query?.favorites === 'true' || req.query?.favorites === '1') {
+            const collections = await getFavoriteCollections({ userId, queryFn: executeQuery })
+            res.setHeader('Cache-Control', 'no-store')
+            return res.status(200).json({ success: true, collections })
+          }
 
           if (bookId || isbn) {
             const collectionIds = await getBookCollectionIds({
@@ -711,6 +801,17 @@ export const addBookToCollection = async ({
 
         try {
           const executeQuery = req.dbQuery || (await createDefaultDbQuery())
+
+          if (action === 'favorite' || action === 'unfavorite') {
+            const result = await setCollectionFavorite({
+              userId: body.userId,
+              collectionId: body.collectionId,
+              favorite: action === 'favorite',
+              queryFn: executeQuery,
+            })
+            res.setHeader('Cache-Control', 'no-store')
+            return res.status(200).json(result)
+          }
 
           if (action === 'update_privacy' || action === 'update-privacy' || action === 'toggle_privacy') {
             const result = await updateCollectionPrivacy({
@@ -774,6 +875,7 @@ export const addBookToCollection = async ({
             err?.message?.includes('required') ||
             err?.message?.includes('8-character') ||
             err?.message?.includes('unauthorized') ||
+            err?.message?.includes('cannot be favourited') ||
             err?.message?.includes('not found')
           return res.status(isClientError ? 400 : 500).json({
             error: err?.message || 'Failed to save collection.',

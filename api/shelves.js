@@ -1,6 +1,6 @@
 import { createDefaultDbQuery } from './_lib/db.js'
 import { isAllowedShelf } from './uploadcsv.js'
-import { recordFeedEvent } from './feed.js'
+import { recordFeedEvent, removeShelfFeedEvent } from './feed.js'
 
 export const saveBookToShelf = async ({
   userId,
@@ -263,9 +263,17 @@ export const removeBookFromShelf = async ({ userId, bookId, queryFn }) => {
   `.trim()
 
   const rows = await executeQuery(sql, [cleanUserId, cleanBookId])
+  const removed = Boolean(rows && rows.length > 0)
+  if (removed) {
+    await removeShelfFeedEvent({
+      userId: cleanUserId,
+      bookId: cleanBookId,
+      queryFn: executeQuery,
+    })
+  }
   return {
     success: true,
-    removed: Boolean(rows && rows.length > 0),
+    removed,
     userId: cleanUserId,
     bookId: cleanBookId,
   }
