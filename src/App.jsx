@@ -372,7 +372,7 @@ const renderCollectionFeedHeader = (event, onVisitUser, favorites = null, onOpen
               onClick={handleOpenModal}
               title={`Deschide colecția „${title}”`}
             >
-              „{title}”
+              {title}
             </button>
           ) : null}
           <span className="feed-collection-books-count">
@@ -4604,6 +4604,33 @@ function App() {
     })
   }, [selectedBook, modalBookList])
 
+  const isAnyModalOpen = Boolean(
+    selectedBook ||
+      viewedCollection ||
+      isSearchModalOpen ||
+      showNewCollectionInput ||
+      editingCollection ||
+      showBookQrModal ||
+      showProfileModal,
+  )
+
+  useEffect(() => {
+    if (!isAnyModalOpen || typeof document === 'undefined') return undefined
+
+    const htmlEl = document.documentElement
+    const bodyEl = document.body
+    const prevHtmlOverflow = htmlEl.style.overflow
+    const prevBodyOverflow = bodyEl.style.overflow
+
+    htmlEl.style.overflow = 'hidden'
+    bodyEl.style.overflow = 'hidden'
+
+    return () => {
+      htmlEl.style.overflow = prevHtmlOverflow
+      bodyEl.style.overflow = prevBodyOverflow
+    }
+  }, [isAnyModalOpen])
+
   const handleTriggerModalSwipe = (direction) => {
     if (modalSwipeExit || !selectedBook) return
 
@@ -6131,36 +6158,104 @@ function App() {
           return (
             <section className="collections-section" aria-label="Descoperă noutăți și colecții">
               {(isLoadingFeed && feedItems.length === 0) || isOwnLibraryPending ? (
-              <div className="feed-container" aria-live="polite" aria-label="Se încarcă noutățile">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={`feed-skeleton-${i}`} className="feed-event-card" style={{ opacity: 0.7 }}>
-                    <div className="feed-event-header">
-                      <div className="loading-text short" style={{ width: 120, height: 22, borderRadius: 9999 }} />
-                      <div className="loading-text short" style={{ width: 60, height: 16 }} />
-                    </div>
-                    <div className="feed-single-book-card">
-                      <div className="loading-cover" style={{ width: 110, height: 165, borderRadius: 8 }} />
-                      <div className="feed-single-book-info" style={{ gap: 8, width: '100%' }}>
-                        <div className="loading-text" style={{ width: '80%', height: 20 }} />
-                        <div className="loading-text short" style={{ width: '50%', height: 16 }} />
-                        <div className="loading-text short" style={{ width: 130, height: 32, borderRadius: 9999, marginTop: 12 }} />
+                <div className="feed-container" aria-live="polite" aria-label="Se încarcă noutățile">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={`feed-skeleton-${i}`} className="feed-event-card" style={{ opacity: 0.7 }}>
+                      <div className="feed-event-header">
+                        <div className="loading-text short" style={{ width: 120, height: 22, borderRadius: 9999 }} />
+                        <div className="loading-text short" style={{ width: 60, height: 16 }} />
+                      </div>
+                      <div className="feed-single-book-card">
+                        <div className="loading-cover" style={{ width: 110, height: 165, borderRadius: 8 }} />
+                        <div className="feed-single-book-info" style={{ gap: 8, width: '100%' }}>
+                          <div className="loading-text" style={{ width: '80%', height: 20 }} />
+                          <div className="loading-text short" style={{ width: '50%', height: 16 }} />
+                          <div className="loading-text short" style={{ width: 130, height: 32, borderRadius: 9999, marginTop: 12 }} />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : feedItems.length === 0 ? (
-              <div className="feed-empty-state">
-                <Sparkles size={36} className="feed-empty-icon" />
-                <h2>Nu există activitate recentă</h2>
-                <p>Cărțile adăugate pe rafturi sau în colecții vor apărea aici.</p>
-              </div>
-            ) : (
-              <div className="feed-container">
-                {feedItems.map((event, eventIndex) => {
-                  const isMultiBook = Array.isArray(event.books) && event.books.length > 1
+                  ))}
+                </div>
+              ) : feedItems.length === 0 ? (
+                <div className="feed-empty-state">
+                  <Sparkles size={36} className="feed-empty-icon" />
+                  <h2>Nu există activitate recentă</h2>
+                  <p>Cărțile adăugate pe rafturi sau în colecții vor apărea aici.</p>
+                </div>
+              ) : (
+                <div className="feed-container">
+                  {feedItems.map((event, eventIndex) => {
+                    const isMultiBook = Array.isArray(event.books) && event.books.length > 1
 
-                  if (isMultiBook) {
+                    if (isMultiBook) {
+                      return (
+                        <article key={event.id} className="feed-event-card">
+                          {event.eventType === 'collection_updated' && event.collection ? (
+                            renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
+                          ) : (
+                            <div className="feed-event-header">
+                              {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
+                              <span className="feed-time">{formatEventTime(event.createdAt)}</span>
+                            </div>
+                          )}
+
+                          {event.collection?.description && (
+                            <p className="feed-collection-description">{event.collection.description}</p>
+                          )}
+
+                          <div className="feed-multi-books">
+                            <FeedBooksCarousel>
+                              {event.books.map((b, bIdx) => {
+                                const savedShelfLabel = getFeedBookSavedShelfLabel(b)
+                                const isSaved = Boolean(savedShelfLabel)
+                                const isAdding = quickAddingBookId === String(b.bookId || b.id)
+                                return (
+                                  <div key={`${event.id}-${b.bookId || b.id || bIdx}`} className="feed-carousel-card">
+                                    <BookCoverCard
+                                      book={b}
+                                      isPriority={eventIndex < 2 && bIdx < 3}
+                                      onClick={() => handleOpenFeedBook(b, event)}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="feed-carousel-book-title"
+                                      onClick={() => handleOpenFeedBook(b, event)}
+                                      title={b.title}
+                                    >
+                                      {b.title}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
+                                      disabled={isSaved || isAdding}
+                                      onClick={(e) => handleQuickAddFeedBook(b, e)}
+                                      title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
+                                    >
+                                      {isAdding ? (
+                                        <Loader2 size={11} className="animate-spin" />
+                                      ) : isSaved ? (
+                                        <Check size={11} strokeWidth={2.5} />
+                                      ) : (
+                                        <Plus size={11} strokeWidth={2.5} />
+                                      )}
+                                      <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
+                                    </button>
+                                  </div>
+                                )
+                              })}
+                            </FeedBooksCarousel>
+                          </div>
+                        </article>
+                      )
+                    }
+
+                    const singleBook = (event.books && event.books[0]) || event.book
+                    if (!singleBook) return null
+
+                    const savedShelfLabel = getFeedBookSavedShelfLabel(singleBook)
+                    const isSaved = Boolean(savedShelfLabel)
+                    const isAdding = quickAddingBookId === String(singleBook.bookId || singleBook.id)
+
                     return (
                       <article key={event.id} className="feed-event-card">
                         {event.eventType === 'collection_updated' && event.collection ? (
@@ -6176,141 +6271,73 @@ function App() {
                           <p className="feed-collection-description">{event.collection.description}</p>
                         )}
 
-                        <div className="feed-multi-books">
-                          <FeedBooksCarousel>
-                            {event.books.map((b, bIdx) => {
-                              const savedShelfLabel = getFeedBookSavedShelfLabel(b)
-                              const isSaved = Boolean(savedShelfLabel)
-                              const isAdding = quickAddingBookId === String(b.bookId || b.id)
-                              return (
-                                <div key={`${event.id}-${b.bookId || b.id || bIdx}`} className="feed-carousel-card">
-                                  <BookCoverCard
-                                    book={b}
-                                    isPriority={eventIndex < 2 && bIdx < 3}
-                                    onClick={() => handleOpenFeedBook(b, event)}
+                        <div className="feed-single-book-card">
+                          <div className="feed-single-book-cover">
+                            <BookCoverCard
+                              book={singleBook}
+                              isPriority={eventIndex < 4}
+                              onClick={() => handleOpenFeedBook(singleBook, event)}
+                            />
+                          </div>
+
+                          <div className="feed-single-book-info">
+                            <h3
+                              className="feed-book-title"
+                              onClick={() => handleOpenFeedBook(singleBook, event)}
+                              title={singleBook.title}
+                            >
+                              {singleBook.title || 'Fără titlu'}
+                            </h3>
+                            {singleBook.author && (
+                              <p className="feed-book-author">{singleBook.author}</p>
+                            )}
+
+                            {event.eventType === 'book_rated' && event.metadata?.rating && (
+                              <div className="feed-book-rating" title={`Rating: ${event.metadata.rating} stele`}>
+                                {Array.from({ length: 5 }).map((_, i) => (
+                                  <Star
+                                    key={i}
+                                    size={15}
+                                    className={i < Number(event.metadata.rating) ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}
                                   />
-                                  <button
-                                    type="button"
-                                    className="feed-carousel-book-title"
-                                    onClick={() => handleOpenFeedBook(b, event)}
-                                    title={b.title}
-                                  >
-                                    {b.title}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
-                                    disabled={isSaved || isAdding}
-                                    onClick={(e) => handleQuickAddFeedBook(b, e)}
-                                    title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
-                                  >
-                                    {isAdding ? (
-                                      <Loader2 size={11} className="animate-spin" />
-                                    ) : isSaved ? (
-                                      <Check size={11} strokeWidth={2.5} />
-                                    ) : (
-                                      <Plus size={11} strokeWidth={2.5} />
-                                    )}
-                                    <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
-                                  </button>
-                                </div>
-                              )
-                            })}
-                          </FeedBooksCarousel>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="feed-single-book-actions">
+                              <button
+                                type="button"
+                                className={`feed-quick-add-btn ${isSaved ? 'is-saved' : ''}`}
+                                disabled={isSaved || isAdding}
+                                onClick={(e) => handleQuickAddFeedBook(singleBook, e)}
+                                title={isSaved ? 'Cartea este deja pe raftul tău' : 'Adaugă pe raftul De citit'}
+                              >
+                                {isAdding ? (
+                                  <>
+                                    <Loader2 size={14} className="animate-spin" />
+                                    <span>Se adaugă...</span>
+                                  </>
+                                ) : isSaved ? (
+                                  <>
+                                    <Check size={14} strokeWidth={2.5} />
+                                    <span>{savedShelfLabel}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus size={14} strokeWidth={2.5} />
+                                    <span>Vreau să citesc</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       </article>
                     )
-                  }
-
-                  const singleBook = (event.books && event.books[0]) || event.book
-                  if (!singleBook) return null
-
-                  const savedShelfLabel = getFeedBookSavedShelfLabel(singleBook)
-                  const isSaved = Boolean(savedShelfLabel)
-                  const isAdding = quickAddingBookId === String(singleBook.bookId || singleBook.id)
-
-                  return (
-                    <article key={event.id} className="feed-event-card">
-                      {event.eventType === 'collection_updated' && event.collection ? (
-                        renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
-                      ) : (
-                        <div className="feed-event-header">
-                          {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
-                          <span className="feed-time">{formatEventTime(event.createdAt)}</span>
-                        </div>
-                      )}
-
-                      {event.collection?.description && (
-                        <p className="feed-collection-description">{event.collection.description}</p>
-                      )}
-
-                      <div className="feed-single-book-card">
-                        <div className="feed-single-book-cover">
-                          <BookCoverCard
-                            book={singleBook}
-                            isPriority={eventIndex < 4}
-                            onClick={() => handleOpenFeedBook(singleBook, event)}
-                          />
-                        </div>
-
-                        <div className="feed-single-book-info">
-                          <h3
-                            className="feed-book-title"
-                            onClick={() => handleOpenFeedBook(singleBook, event)}
-                            title={singleBook.title}
-                          >
-                            {singleBook.title || 'Fără titlu'}
-                          </h3>
-                          {singleBook.author && (
-                            <p className="feed-book-author">{singleBook.author}</p>
-                          )}
-
-                          {event.eventType === 'book_rated' && event.metadata?.rating && (
-                            <div className="feed-book-rating" title={`Rating: ${event.metadata.rating} stele`}>
-                              {Array.from({ length: 5 }).map((_, i) => (
-                                <Star
-                                  key={i}
-                                  size={15}
-                                  className={i < Number(event.metadata.rating) ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}
-                                />
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="feed-single-book-actions">
-                            <button
-                              type="button"
-                              className={`feed-quick-add-btn ${isSaved ? 'is-saved' : ''}`}
-                              disabled={isSaved || isAdding}
-                              onClick={(e) => handleQuickAddFeedBook(singleBook, e)}
-                              title={isSaved ? 'Cartea este deja pe raftul tău' : 'Adaugă pe raftul De citit'}
-                            >
-                              {isAdding ? (
-                                <>
-                                  <Loader2 size={14} className="animate-spin" />
-                                  <span>Se adaugă...</span>
-                                </>
-                              ) : isSaved ? (
-                                <>
-                                  <Check size={14} strokeWidth={2.5} />
-                                  <span>{savedShelfLabel}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Plus size={14} strokeWidth={2.5} />
-                                  <span>Vreau să citesc</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            )}
-          </section>
+                  })}
+                </div>
+              )}
+            </section>
           )
         })() : activeShelf === 'collections' ? (
           <section className="collections-section" aria-label="Colecții">
@@ -7012,6 +7039,7 @@ function App() {
         {viewedCollection && (() => {
           const colId = String(viewedCollection.id || viewedCollection.collectionId || '')
           const colOwnerId = String(viewedCollection.userId || '')
+          const colOwnerName = viewedCollection.username || colOwnerId || 'Cineva'
           const colBooks = Array.isArray(viewedCollection.books)
             ? viewedCollection.books.map((b, idx) => normalizeCsvBook(b, idx))
             : []
@@ -7037,68 +7065,86 @@ function App() {
                 aria-labelledby="collection-view-modal-title"
               >
                 <div className="collection-view-top-bar">
-                  <button
-                    type="button"
-                    className="modal-close-btn"
-                    onClick={handleCloseCollectionView}
-                    aria-label="Închide colecția"
-                    title="Închide"
-                  >
-                    <X size={18} />
-                  </button>
+                  <div className="collection-view-top-bar-inner">
+                    <button
+                      type="button"
+                      className="collection-view-back-pill"
+                      onClick={handleCloseCollectionView}
+                      aria-label="Înapoi"
+                      title="Înapoi"
+                    >
+                      <ArrowLeft size={16} />
+                      <span>Înapoi</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="collection-view-scroll-body">
                   <div className="collection-view-header-card">
-                    <div className="collection-view-header-card-top">
-                      <div className="collection-view-header-card-info">
-                        <h2 id="collection-view-modal-title" className="collection-view-title">
-                          {viewedCollection.title}
-                        </h2>
-                        <p className="collection-view-subtitle">
-                          {colBookCount} {colBookCount === 1 ? 'carte' : 'cărți'}
-                          {updatedLabel ? ` · Actualizată ${formatEventTime(updatedLabel)}` : ''}
-                        </p>
-                      </div>
+                    <h2 id="collection-view-modal-title" className="collection-view-title">
+                      {viewedCollection.title}
+                    </h2>
+                    <p className="collection-view-subtitle">
+                      {colBookCount} {colBookCount === 1 ? 'carte' : 'cărți'}
+                      {updatedLabel ? ` · Actualizată ${formatEventTime(updatedLabel)}` : ''}
+                    </p>
+
+                    <div className="collection-view-creator-row">
                       <button
                         type="button"
-                        className="book-detail-action-button"
-                        onClick={() => handleShareCollection(viewedCollection)}
-                        aria-label={copiedCollectionUrl ? 'Link copiat!' : `Distribuie colecția ${viewedCollection.title}`}
-                        title={copiedCollectionUrl ? 'Link copiat!' : 'Distribuie'}
+                        className="collection-view-creator-btn"
+                        onClick={() => {
+                          handleCloseCollectionView()
+                          if (colOwnerId) {
+                            handleVisitUserProfile(colOwnerId, 'collections')
+                          }
+                        }}
+                        title={colOwnerId ? `Vezi profilul lui ${colOwnerName}` : undefined}
                       >
-                        {copiedCollectionUrl ? <Check size={18} /> : <Share2 size={18} />}
+                        <span className="feed-avatar-circle">{getUserInitials(colOwnerName)}</span>
+                        <span className="collection-view-creator-name">{colOwnerName}</span>
                       </button>
-                    </div>
 
-                    {viewedCollection.description ? (
-                      <p className="collection-view-description">{viewedCollection.description}</p>
-                    ) : null}
+                      <div className="collection-view-creator-actions">
+                        <button
+                          type="button"
+                          className="collection-view-share-circle"
+                          onClick={() => handleShareCollection(viewedCollection)}
+                          aria-label={copiedCollectionUrl ? 'Link copiat!' : `Distribuie colecția ${viewedCollection.title}`}
+                          title={copiedCollectionUrl ? 'Link copiat!' : 'Distribuie'}
+                        >
+                          {copiedCollectionUrl ? <Check size={16} /> : <Share2 size={16} />}
+                        </button>
 
-                    {(canFavCol || colFavCount > 0) ? (
-                      <div className="collection-view-likes-row">
                         {canFavCol ? (
                           <button
                             type="button"
-                            className={`feed-collection-likes-pill is-interactive ${isFavCol ? 'is-favorite' : ''}`}
+                            className={`collection-view-save-pill is-interactive ${isFavCol ? 'is-favorite' : ''}`}
                             onClick={() => handleToggleFavoriteCollection(viewedCollection)}
                             aria-pressed={isFavCol}
                             aria-label={isFavCol ? 'Elimină din colecțiile salvate' : 'Salvează colecția'}
                             title={isFavCol ? 'Elimină din Salvate' : 'Salvează colecția'}
                           >
-                            <Bookmark size={16} strokeWidth={2.3} />
-                            {colFavCount > 0 ? <span>{colFavCount}</span> : null}
+                            <Bookmark size={15} strokeWidth={2.3} />
+                            <span>
+                              {isFavCol ? 'Salvat' : 'Salvează'}
+                              {colFavCount > 0 ? ` · ${colFavCount}` : ''}
+                            </span>
                           </button>
-                        ) : (
+                        ) : colFavCount > 0 ? (
                           <span
-                            className="feed-collection-likes-pill is-favorite"
-                            title={`${colFavCount} ${colFavCount === 1 ? 'apreciere' : 'aprecieri'}`}
+                            className="collection-view-save-pill is-favorite"
+                            title={`${colFavCount} ${colFavCount === 1 ? 'salvare' : 'salvări'}`}
                           >
-                            <Bookmark size={16} strokeWidth={2.3} />
-                            <span>{colFavCount}</span>
+                            <Bookmark size={15} strokeWidth={2.3} />
+                            <span>Salvat · {colFavCount}</span>
                           </span>
-                        )}
+                        ) : null}
                       </div>
+                    </div>
+
+                    {viewedCollection.description ? (
+                      <p className="collection-view-description">{viewedCollection.description}</p>
                     ) : null}
                   </div>
 
