@@ -10,7 +10,6 @@ import {
   buildStandaloneBookShareUrl,
   getBookIdFromBookPath,
   getCollectionRouteIds,
-  getFinishedBooksTotals,
   getRouteStateFromPath,
   getUserIdFromCookie,
   isAdminPath,
@@ -1337,7 +1336,6 @@ function App() {
     () => isRootPath(window.location.pathname) || !initialRouteState.userId,
   )
   const [feedEvents, setFeedEvents] = useState([])
-  const [ownYearlySummary, setOwnYearlySummary] = useState(null)
   const [isLoadingFeed, setIsLoadingFeed] = useState(false)
   const [hasLoadedFeed, setHasLoadedFeed] = useState(false)
   const [hasLoadedOwnLibrary, setHasLoadedOwnLibrary] = useState(false)
@@ -2005,7 +2003,6 @@ function App() {
       setUserDescription('')
       setDescriptionInput('')
       setBooks([])
-      setOwnYearlySummary(null)
       setHasLoadedOwnLibrary(false)
       setUserCollections([])
       setUserCollectionSummaries([])
@@ -2172,7 +2169,6 @@ function App() {
         if (!ownId) {
           setUsername('')
           setBooks([])
-          setOwnYearlySummary(null)
         }
         return
       }
@@ -2206,7 +2202,6 @@ function App() {
       if (!currentUserId) {
         loadedUserIdRef.current = null
         setBooks([])
-        setOwnYearlySummary(null)
         setIsLoading(false)
         if (!supabaseUserRef.current) {
           setUsername('')
@@ -2271,7 +2266,6 @@ function App() {
         })
         const ownCookieId = String(cookieUserId || getUserIdFromCookie() || '')
         if (ownCookieId && String(resolvedUserId) === ownCookieId) {
-          setOwnYearlySummary(getFinishedBooksTotals(apiBooks, 2026))
           setUserShelvesByBookId(buildShelvesByBookId(apiBooks))
           setHasLoadedOwnLibrary(true)
         }
@@ -2346,7 +2340,6 @@ function App() {
         })
         const ownCookieId = String(cookieUserId || getUserIdFromCookie() || '')
         if (ownCookieId && activeUserStr === ownCookieId) {
-          setOwnYearlySummary(getFinishedBooksTotals(apiBooks, 2026))
           setUserShelvesByBookId(buildShelvesByBookId(apiBooks))
         }
         if (!isExploreMode && activeShelf !== 'collections' && String(currentUserId) === activeUserStr) {
@@ -2403,10 +2396,6 @@ function App() {
           ...cached,
           books,
         })
-        const ownCookieId = String(cookieUserId || getUserIdFromCookie() || '')
-        if (ownCookieId && String(currentUserId) === ownCookieId) {
-          setOwnYearlySummary(getFinishedBooksTotals(books, 2026))
-        }
       }
     }
   }, [currentUserId, books])
@@ -2979,7 +2968,6 @@ function App() {
   }, [activeAuthorFilter, shelfBooks])
 
   const activeSort = availableBookSortOptions.find((option) => option.id === activeBookSort) || availableBookSortOptions[0]
-  const yearlySummary = useMemo(() => getFinishedBooksTotals(books, 2026), [books])
 
   const visibleBooks = useMemo(() => {
     const sortOption = activeSort
@@ -5253,11 +5241,6 @@ function App() {
     (!isVisitingOtherUser && supabaseUser?.user_metadata?.display_name) ||
     ''
 
-  const headerYearlySummary = isVisitingOtherUser
-    ? yearlySummary
-    : (isExploreMode ? (ownYearlySummary || yearlySummary) : yearlySummary)
-  const hasHeaderSummaryOwner = isVisitingOtherUser ? Boolean(username) : Boolean(loggedInUserName)
-
   const feedFavoriteContext = {
     ids: favoriteCollectionIds,
     activeUserId: favoritesOwnerId,
@@ -5346,12 +5329,30 @@ function App() {
             )}
           </div>
 
-          {hasHeaderSummaryOwner && headerYearlySummary.count > 5 && headerYearlySummary.totalPages > 0 ? (
-            <div className="reading-summary book-detail-label" aria-live="polite">
-              <span>{headerYearlySummary.count} cărți citite în 2026</span>
-              <span>· {headerYearlySummary.totalPages.toLocaleString()} pagini</span>
-            </div>
-          ) : null}
+          <div className="reading-summary book-detail-label" style={{ alignItems: 'center' }}>
+            <span>Tinder dar cu cărți</span>
+            <svg
+              width="20"
+              height="18"
+              viewBox="0 0 64 56"
+              fill="currentColor"
+              aria-hidden="true"
+              style={{ flexShrink: 0 }}
+            >
+              {/* Top right-pointing swipe arrow with trailing dashes */}
+              <rect x="20" y="9" width="8" height="4" rx="2" />
+              <rect x="14" y="15.5" width="4" height="4" rx="2" />
+              <rect x="21" y="15.5" width="7" height="4" rx="2" />
+              <rect x="18" y="22" width="10" height="4" rx="2" />
+              <path d="M29 10h16V4.5a1.8 1.8 0 0 1 3-.9l11.2 10.6a2 2 0 0 1 0 2.8L48 27.6a1.8 1.8 0 0 1-3-.9V22H29a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3Z" />
+              {/* Bottom left-pointing swipe arrow with trailing dashes */}
+              <rect x="36" y="30" width="10" height="4" rx="2" />
+              <rect x="36" y="36.5" width="7" height="4" rx="2" />
+              <rect x="46" y="36.5" width="4" height="4" rx="2" />
+              <rect x="36" y="43" width="8" height="4" rx="2" />
+              <path d="M35 31H19v-5.5a1.8 1.8 0 0 0-3-.9L4.8 35.2a2 2 0 0 0 0 2.8L16 48.6a1.8 1.8 0 0 0 3-.9V43h16a3 3 0 0 0 3-3v-6a3 3 0 0 0-3-3Z" />
+            </svg>
+          </div>
 
           <div className="shelf-pills" aria-label="Book shelves">
             <RubberSegment
