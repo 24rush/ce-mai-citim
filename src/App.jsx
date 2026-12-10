@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
-import { ArrowLeft, ArrowUpDown, Bookmark, BookOpen, Check, ChevronDown, Compass, Copy, FileText, Globe, Library, Loader2, Lock, LogOut, MoreVertical, Pencil, Plus, QrCode, Save, Search, Share2, Shield, Sparkles, Star, Trash2, Upload, UserRoundPen, UserSearch, WandSparkles, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpDown, Bookmark, BookOpen, Check, ChevronDown, Compass, Copy, FileText, Globe, Library, Loader2, Lock, LogOut, MoreVertical, Pencil, Plus, QrCode, Save, Search, Share2, Shield, Shuffle, Sparkles, Star, Trash2, Upload, UserRoundPen, UserSearch, WandSparkles, X } from 'lucide-react'
 import PeekRating from './components/PeekRating'
 import {
   buildBookShareUrl,
@@ -24,6 +24,7 @@ import RubberSegment from './components/RubberSegment'
 import JellyRadio from './components/JellyRadio'
 import GlideSelect from './components/GlideSelect'
 import AuthModalView from './components/AuthModalView'
+import CircularGallery from './components/CircularGallery'
 import { createClient, isSupabaseConfigured } from './lib/client'
 import './App.css'
 
@@ -1295,6 +1296,15 @@ function App() {
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [sharedUrl, setSharedUrl] = useState(false)
   const [viewedCollection, setViewedCollection] = useState(null)
+  const [showShuffleModal, setShowShuffleModal] = useState(false)
+  const [shuffleBooks, setShuffleBooks] = useState([])
+  const [shuffleRound, setShuffleRound] = useState(0)
+  const [isShuffling, setIsShuffling] = useState(false)
+  const [isFetchingShuffleBooks, setIsFetchingShuffleBooks] = useState(false)
+  const [shuffleCoversReady, setShuffleCoversReady] = useState(false)
+  const [shuffleActiveIndex, setShuffleActiveIndex] = useState(0)
+  const [shuffleSpinsUsed, setShuffleSpinsUsed] = useState(0)
+  const shuffleRequestIdRef = useRef(0)
   const [copiedCollectionUrl, setCopiedCollectionUrl] = useState(false)
   const [requestedCollectionId, setRequestedCollectionId] = useState(
     () => getCollectionRouteIds(typeof window !== 'undefined' ? window.location.pathname : '').collectionId,
@@ -1463,6 +1473,7 @@ function App() {
   })
   const modalCardRef = useRef(null)
   const profileModalBackdropPointerDownRef = useRef(false)
+  const bookDetailBackdropPointerDownRef = useRef(false)
 
   const isUserLoggedIn = useMemo(() => {
     if (isSupabaseConfigured()) {
@@ -3764,10 +3775,20 @@ function App() {
     if (bookId && userShelvesByBookId[bookId]) return userShelvesByBookId[bookId]
     const cleanIsbn = String(book.isbn || '').replace(/[^0-9X]/gi, '').trim()
     if (cleanIsbn) {
+      const isbnMatch = Object.values(userShelvesByBookId).find((b) => {
+        const itemIsbn = String(b.isbn || b.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
+        return itemIsbn && itemIsbn === cleanIsbn
+      })
+      if (isbnMatch) return isbnMatch
+    }
+    const cleanTitle = String(book.title || '').trim().toLowerCase()
+    const cleanAuthor = String(book.author || '').trim().toLowerCase()
+    if (cleanTitle) {
       return (
         Object.values(userShelvesByBookId).find((b) => {
-          const itemIsbn = String(b.isbn || b.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
-          return itemIsbn && itemIsbn === cleanIsbn
+          const itemTitle = String(b.title || '').trim().toLowerCase()
+          const itemAuthor = String(b.author || '').trim().toLowerCase()
+          return itemTitle === cleanTitle && (!cleanAuthor || !itemAuthor || itemAuthor === cleanAuthor)
         }) || null
       )
     }
@@ -3986,6 +4007,166 @@ function App() {
       window.history.pushState({}, '', `/book/${encodeURIComponent(bookId)}`)
     }
   }
+
+  const pickRandomShuffleBooks = (count = 10) => {
+    const seen = new Set()
+    const pool = []
+    const pushCandidate = (rawBook) => {
+      if (!rawBook) return
+      const normalized = normalizeFeedBookItem(rawBook)
+      const cover = String(normalized.imageUrl || normalized.coverUrl || '').trim()
+      if (!cover) return
+      const key = String(
+        normalized.bookId ||
+        normalized.id ||
+        `${String(normalized.title || '').trim().toLowerCase()}::${String(normalized.author || '').trim().toLowerCase()}`,
+      )
+      if (!key || seen.has(key)) return
+      seen.add(key)
+      pool.push({ ...normalized, imageUrl: cover, coverUrl: cover })
+    }
+
+    for (const ev of feedItems) {
+      if (ev.book) pushCandidate(ev.book)
+      if (Array.isArray(ev.books)) {
+        for (const b of ev.books) pushCandidate(b)
+      }
+    }
+    for (const b of books) {
+      pushCandidate(b)
+    }
+
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      const tmp = pool[i]
+      pool[i] = pool[j]
+      pool[j] = tmp
+    }
+    return pool.slice(0, count)
+  }
+
+  const preloadGalleryCover = (url, timeoutMs = 8000) =>
+    new Promise((resolve) => {
+      if (!url) {
+        resolve(false)
+        return
+      }
+      const img = new Image()
+      img.crossOrigin = 'anonymous'
+      let settled = false
+      const finish = (ok) => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        resolve(ok)
+      }
+      const timer = window.setTimeout(() => finish(false), timeoutMs)
+      img.onload = () => finish(true)
+      img.onerror = () => finish(false)
+      img.src = url
+    })
+
+  const startShuffleRound = async (forceNewBatch = false) => {
+    if (!forceNewBatch && shuffleBooks.length > 0 && shuffleSpinsUsed > 0 && shuffleSpinsUsed < 4) {
+      setShuffleSpinsUsed((prev) => prev + 1)
+      setShuffleCoversReady(true)
+      setIsShuffling(true)
+      return
+    }
+
+    const requestId = shuffleRequestIdRef.current + 1
+    shuffleRequestIdRef.current = requestId
+    setIsFetchingShuffleBooks(true)
+    setIsShuffling(false)
+    setShuffleCoversReady(false)
+    setShuffleActiveIndex(0)
+
+    let nextBooks = []
+    try {
+      const activeUserId = isUserLoggedIn ? cookieUserId || getUserIdFromCookie() : ''
+      const randomBooksUrl = activeUserId
+        ? `/api/feed?randomBooks=15&userId=${encodeURIComponent(activeUserId)}`
+        : '/api/feed?randomBooks=15'
+      const res = await fetch(randomBooksUrl, { cache: 'no-store' })
+      if (res.ok) {
+        const data = await res.json()
+        if (Array.isArray(data?.books)) {
+          nextBooks = data.books
+            .map((b) => normalizeFeedBookItem(b))
+            .filter((b) => String(b.imageUrl || b.coverUrl || '').trim().length > 0)
+        }
+      }
+    } catch {
+      // Fallback to local pool below if request fails
+    }
+
+    if (requestId !== shuffleRequestIdRef.current) return
+
+    if (nextBooks.length === 0) {
+      nextBooks = pickRandomShuffleBooks(15)
+    }
+
+    if (nextBooks.length > 0) {
+      const preloadResults = await Promise.all(
+        nextBooks.map((book) => preloadGalleryCover(toGalleryCoverUrl(book.imageUrl))),
+      )
+      if (requestId !== shuffleRequestIdRef.current) return
+      const loadedBooks = nextBooks.filter((_, idx) => preloadResults[idx])
+      nextBooks = (loadedBooks.length > 0 ? loadedBooks : nextBooks).slice(0, 10)
+    }
+
+    setShuffleBooks(nextBooks)
+    setShuffleRound((prev) => prev + 1)
+    setShuffleSpinsUsed(nextBooks.length > 0 ? 1 : 0)
+    setIsFetchingShuffleBooks(false)
+    setIsShuffling(nextBooks.length > 0)
+  }
+
+  const handleOpenShuffleModal = () => {
+    setShowShuffleModal(true)
+    startShuffleRound(true)
+  }
+
+  useEffect(() => {
+    if (
+      !showShuffleModal ||
+      !isShuffling ||
+      isFetchingShuffleBooks ||
+      !shuffleCoversReady ||
+      shuffleBooks.length === 0
+    ) {
+      return undefined
+    }
+    const timer = window.setTimeout(() => {
+      setIsShuffling(false)
+    }, 2000)
+    return () => window.clearTimeout(timer)
+  }, [showShuffleModal, isShuffling, isFetchingShuffleBooks, shuffleCoversReady, shuffleRound, shuffleSpinsUsed, shuffleBooks.length])
+
+  const toGalleryCoverUrl = (rawUrl) => {
+    const url = String(rawUrl || '').trim()
+    if (!url) return ''
+    if (url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) return url
+    if (/^https?:\/\//i.test(url)) {
+      return `/api/cover?url=${encodeURIComponent(url)}`
+    }
+    return url
+  }
+
+  const shuffleGalleryItems = useMemo(
+    () =>
+      shuffleBooks.map((book) => ({
+        image: toGalleryCoverUrl(book.imageUrl),
+        text: book.title || '',
+        alt: book.title || 'Copertă carte',
+      })),
+    [shuffleBooks],
+  )
+
+  const selectedShuffleBook =
+    shuffleBooks.length > 0
+      ? shuffleBooks[((shuffleActiveIndex % shuffleBooks.length) + shuffleBooks.length) % shuffleBooks.length]
+      : null
 
   const handleSelectSearchBook = (book) => {
     if (targetCollectionForSearch) {
@@ -4603,12 +4784,13 @@ function App() {
 
   const isAnyModalOpen = Boolean(
     selectedBook ||
-      viewedCollection ||
-      isSearchModalOpen ||
-      showNewCollectionInput ||
-      editingCollection ||
-      showBookQrModal ||
-      showProfileModal,
+    viewedCollection ||
+    showShuffleModal ||
+    isSearchModalOpen ||
+    showNewCollectionInput ||
+    editingCollection ||
+    showBookQrModal ||
+    showProfileModal,
   )
 
   useEffect(() => {
@@ -4750,7 +4932,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!selectedBook && !viewedCollection && !isSearchModalOpen && !showNewCollectionInput && !editingCollection && !showBookQrModal && !showProfileModal) return undefined
+    if (!selectedBook && !viewedCollection && !showShuffleModal && !isSearchModalOpen && !showNewCollectionInput && !editingCollection && !showBookQrModal && !showProfileModal) return undefined
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -4760,6 +4942,10 @@ function App() {
         }
         if (showProfileModal) {
           setShowProfileModal(false)
+          return
+        }
+        if (showShuffleModal) {
+          setShowShuffleModal(false)
           return
         }
         if (editingCollection) {
@@ -4796,7 +4982,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedBook, viewedCollection, isSearchModalOpen, showNewCollectionInput, editingCollection, showBookQrModal, showProfileModal, isSwipableModal, modalBookList, modalSwipeExit, cookieUserId, currentUserId, supabaseUser, openedFromSearch, activeModalCollection])
+  }, [selectedBook, viewedCollection, showShuffleModal, isSearchModalOpen, showNewCollectionInput, editingCollection, showBookQrModal, showProfileModal, isSwipableModal, modalBookList, modalSwipeExit, cookieUserId, currentUserId, supabaseUser, openedFromSearch, activeModalCollection])
 
   const modalRotation = useMemo(() => {
     if (modalSwipeExit === 'right') return 16
@@ -5524,8 +5710,13 @@ function App() {
         {selectedBook ? createPortal(
           <div
             className="book-detail-backdrop"
+            onPointerDown={(event) => {
+              bookDetailBackdropPointerDownRef.current = event.target === event.currentTarget
+            }}
             onClick={(event) => {
               if (event.target !== event.currentTarget) return
+              if (!bookDetailBackdropPointerDownRef.current) return
+              bookDetailBackdropPointerDownRef.current = false
               if (showBookQrModal) {
                 setShowBookQrModal(false)
                 return
@@ -6186,170 +6377,199 @@ function App() {
                     </div>
                   ))}
                 </div>
-              ) : feedItems.length === 0 ? (
-                <div className="feed-empty-state">
-                  <Sparkles size={36} className="feed-empty-icon" />
-                  <h2>Nu există activitate recentă</h2>
-                  <p>Cărțile adăugate pe rafturi sau în colecții vor apărea aici.</p>
-                </div>
               ) : (
-                <div className="feed-container">
-                  {feedItems.map((event, eventIndex) => {
-                    const isMultiBook = Array.isArray(event.books) && event.books.length > 1
+                <>
+                  <div className="feed-shuffle-banner-wrap">
+                    <div className="feed-shuffle-banner">
+                      <div className="feed-shuffle-banner-left">
+                        <div className="feed-shuffle-cards-icon" aria-hidden="true">
+                          <span className="feed-shuffle-card-back is-left" />
+                          <span className="feed-shuffle-card-back is-right" />
+                          <span className="feed-shuffle-card-front">
+                            <Shuffle size={15} strokeWidth={2.4} />
+                          </span>
+                        </div>
+                        <div className="feed-shuffle-text">
+                          <h2 className="feed-shuffle-title">Nu știi ce să citești?</h2>
+                          <p className="feed-shuffle-subtitle">Extrage o recomandare</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="feed-shuffle-btn"
+                        onClick={handleOpenShuffleModal}
+                      >
+                        <span>Amestecă</span>
+                        <ArrowRight size={15} strokeWidth={2.5} />
+                      </button>
+                    </div>
+                  </div>
+                  {feedItems.length === 0 ? (
+                    <div className="feed-empty-state">
+                      <Sparkles size={36} className="feed-empty-icon" />
+                      <h2>Nu există activitate recentă</h2>
+                      <p>Cărțile adăugate pe rafturi sau în colecții vor apărea aici.</p>
+                    </div>
+                  ) : (
+                    <div className="feed-container">
+                      {feedItems.map((event, eventIndex) => {
+                        const isMultiBook = Array.isArray(event.books) && event.books.length > 1
 
-                    if (isMultiBook) {
-                      return (
-                        <article key={event.id} className="feed-event-card">
-                          {event.eventType === 'collection_updated' && event.collection ? (
-                            renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
-                          ) : (
-                            <div className="feed-event-header">
-                              {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
-                              <span className="feed-time">{formatEventTime(event.createdAt)}</span>
-                            </div>
-                          )}
+                        if (isMultiBook) {
+                          return (
+                            <article key={event.id} className="feed-event-card">
+                              {event.eventType === 'collection_updated' && event.collection ? (
+                                renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
+                              ) : (
+                                <div className="feed-event-header">
+                                  {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
+                                  <span className="feed-time">{formatEventTime(event.createdAt)}</span>
+                                </div>
+                              )}
 
-                          {event.collection?.description && (
-                            <p className="feed-collection-description">{event.collection.description}</p>
-                          )}
+                              {event.collection?.description && (
+                                <p className="feed-collection-description">{event.collection.description}</p>
+                              )}
 
-                          <div className="feed-multi-books">
-                            <FeedBooksCarousel>
-                              {event.books.map((b, bIdx) => {
-                                const savedShelfLabel = getFeedBookSavedShelfLabel(b)
-                                const isSaved = Boolean(savedShelfLabel)
-                                const isAdding = quickAddingBookId === String(b.bookId || b.id)
-                                return (
-                                  <div key={`${event.id}-${b.bookId || b.id || bIdx}`} className="feed-carousel-card">
-                                    <BookCoverCard
-                                      book={b}
-                                      isPriority={eventIndex < 2 && bIdx < 3}
-                                      onClick={() => handleOpenFeedBook(b, event)}
-                                    />
-                                    <button
-                                      type="button"
-                                      className="feed-carousel-book-title"
-                                      onClick={() => handleOpenFeedBook(b, event)}
-                                      title={b.title}
-                                    >
-                                      {b.title}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
-                                      disabled={isSaved || isAdding}
-                                      onClick={(e) => handleQuickAddFeedBook(b, e)}
-                                      title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
-                                    >
-                                      {isAdding ? (
-                                        <Loader2 size={11} className="animate-spin" />
-                                      ) : isSaved ? (
-                                        <Check size={11} strokeWidth={2.5} />
-                                      ) : (
-                                        <Plus size={11} strokeWidth={2.5} />
-                                      )}
-                                      <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
-                                    </button>
-                                  </div>
-                                )
-                              })}
-                            </FeedBooksCarousel>
-                          </div>
-                        </article>
-                      )
-                    }
+                              <div className="feed-multi-books">
+                                <FeedBooksCarousel>
+                                  {event.books.map((b, bIdx) => {
+                                    const savedShelfLabel = getFeedBookSavedShelfLabel(b)
+                                    const isSaved = Boolean(savedShelfLabel)
+                                    const isAdding = quickAddingBookId === String(b.bookId || b.id)
+                                    return (
+                                      <div key={`${event.id}-${b.bookId || b.id || bIdx}`} className="feed-carousel-card">
+                                        <BookCoverCard
+                                          book={b}
+                                          isPriority={eventIndex < 2 && bIdx < 3}
+                                          onClick={() => handleOpenFeedBook(b, event)}
+                                        />
+                                        <button
+                                          type="button"
+                                          className="feed-carousel-book-title"
+                                          onClick={() => handleOpenFeedBook(b, event)}
+                                          title={b.title}
+                                        >
+                                          {b.title}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
+                                          disabled={isSaved || isAdding}
+                                          onClick={(e) => handleQuickAddFeedBook(b, e)}
+                                          title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
+                                        >
+                                          {isAdding ? (
+                                            <Loader2 size={11} className="animate-spin" />
+                                          ) : isSaved ? (
+                                            <Check size={11} strokeWidth={2.5} />
+                                          ) : (
+                                            <Plus size={11} strokeWidth={2.5} />
+                                          )}
+                                          <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
+                                        </button>
+                                      </div>
+                                    )
+                                  })}
+                                </FeedBooksCarousel>
+                              </div>
+                            </article>
+                          )
+                        }
 
-                    const singleBook = (event.books && event.books[0]) || event.book
-                    if (!singleBook) return null
+                        const singleBook = (event.books && event.books[0]) || event.book
+                        if (!singleBook) return null
 
-                    const savedShelfLabel = getFeedBookSavedShelfLabel(singleBook)
-                    const isSaved = Boolean(savedShelfLabel)
-                    const isAdding = quickAddingBookId === String(singleBook.bookId || singleBook.id)
+                        const savedShelfLabel = getFeedBookSavedShelfLabel(singleBook)
+                        const isSaved = Boolean(savedShelfLabel)
+                        const isAdding = quickAddingBookId === String(singleBook.bookId || singleBook.id)
 
-                    return (
-                      <article key={event.id} className="feed-event-card">
-                        {event.eventType === 'collection_updated' && event.collection ? (
-                          renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
-                        ) : (
-                          <div className="feed-event-header">
-                            {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
-                            <span className="feed-time">{formatEventTime(event.createdAt)}</span>
-                          </div>
-                        )}
-
-                        {event.collection?.description && (
-                          <p className="feed-collection-description">{event.collection.description}</p>
-                        )}
-
-                        <div className="feed-single-book-card">
-                          <div className="feed-single-book-cover">
-                            <BookCoverCard
-                              book={singleBook}
-                              isPriority={eventIndex < 4}
-                              onClick={() => handleOpenFeedBook(singleBook, event)}
-                            />
-                          </div>
-
-                          <div className="feed-single-book-info">
-                            <h3
-                              className="feed-book-title"
-                              onClick={() => handleOpenFeedBook(singleBook, event)}
-                              title={singleBook.title}
-                            >
-                              {singleBook.title || 'Fără titlu'}
-                            </h3>
-                            {singleBook.author && (
-                              <p className="feed-book-author">{singleBook.author}</p>
-                            )}
-
-                            {event.eventType === 'book_rated' && event.metadata?.rating && (
-                              <div className="feed-book-rating" title={`Rating: ${event.metadata.rating} stele`}>
-                                {Array.from({ length: 5 }).map((_, i) => (
-                                  <Star
-                                    key={i}
-                                    size={15}
-                                    className={i < Number(event.metadata.rating) ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}
-                                  />
-                                ))}
+                        return (
+                          <article key={event.id} className="feed-event-card">
+                            {event.eventType === 'collection_updated' && event.collection ? (
+                              renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
+                            ) : (
+                              <div className="feed-event-header">
+                                {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
+                                <span className="feed-time">{formatEventTime(event.createdAt)}</span>
                               </div>
                             )}
 
-                            {singleBook.description && (
-                              <p className="feed-book-description">{singleBook.description}</p>
+                            {event.collection?.description && (
+                              <p className="feed-collection-description">{event.collection.description}</p>
                             )}
 
-                            <div className="feed-single-book-actions">
-                              <button
-                                type="button"
-                                className={`feed-quick-add-btn ${isSaved ? 'is-saved' : ''}`}
-                                disabled={isSaved || isAdding}
-                                onClick={(e) => handleQuickAddFeedBook(singleBook, e)}
-                                title={isSaved ? 'Cartea este deja pe raftul tău' : 'Adaugă pe raftul De citit'}
-                              >
-                                {isAdding ? (
-                                  <>
-                                    <Loader2 size={14} className="animate-spin" />
-                                    <span>Se adaugă...</span>
-                                  </>
-                                ) : isSaved ? (
-                                  <>
-                                    <Check size={14} strokeWidth={2.5} />
-                                    <span>{savedShelfLabel}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Plus size={14} strokeWidth={2.5} />
-                                    <span>Vreau să citesc</span>
-                                  </>
+                            <div className="feed-single-book-card">
+                              <div className="feed-single-book-cover">
+                                <BookCoverCard
+                                  book={singleBook}
+                                  isPriority={eventIndex < 4}
+                                  onClick={() => handleOpenFeedBook(singleBook, event)}
+                                />
+                              </div>
+
+                              <div className="feed-single-book-info">
+                                <h3
+                                  className="feed-book-title"
+                                  onClick={() => handleOpenFeedBook(singleBook, event)}
+                                  title={singleBook.title}
+                                >
+                                  {singleBook.title || 'Fără titlu'}
+                                </h3>
+                                {singleBook.author && (
+                                  <p className="feed-book-author">{singleBook.author}</p>
                                 )}
-                              </button>
+
+                                {event.eventType === 'book_rated' && event.metadata?.rating && (
+                                  <div className="feed-book-rating" title={`Rating: ${event.metadata.rating} stele`}>
+                                    {Array.from({ length: 5 }).map((_, i) => (
+                                      <Star
+                                        key={i}
+                                        size={15}
+                                        className={i < Number(event.metadata.rating) ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+
+                                {singleBook.description && (
+                                  <p className="feed-book-description">{singleBook.description}</p>
+                                )}
+
+                                <div className="feed-single-book-actions">
+                                  <button
+                                    type="button"
+                                    className={`feed-quick-add-btn ${isSaved ? 'is-saved' : ''}`}
+                                    disabled={isSaved || isAdding}
+                                    onClick={(e) => handleQuickAddFeedBook(singleBook, e)}
+                                    title={isSaved ? 'Cartea este deja pe raftul tău' : 'Adaugă pe raftul De citit'}
+                                  >
+                                    {isAdding ? (
+                                      <>
+                                        <Loader2 size={14} className="animate-spin" />
+                                        <span>Se adaugă...</span>
+                                      </>
+                                    ) : isSaved ? (
+                                      <>
+                                        <Check size={14} strokeWidth={2.5} />
+                                        <span>{savedShelfLabel}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus size={14} strokeWidth={2.5} />
+                                        <span>Vreau să citesc</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </section>
           )
@@ -7226,6 +7446,153 @@ function App() {
             document.body,
           )
         })()}
+
+        {showShuffleModal && createPortal(
+          <div
+            className="shuffle-modal-backdrop"
+            onClick={() => setShowShuffleModal(false)}
+            role="presentation"
+          >
+            <div
+              className="shuffle-modal"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Recomandări de cărți"
+            >
+              <div className="shuffle-modal-top-bar">
+                <button
+                  type="button"
+                  className="modal-close-btn"
+                  onClick={() => setShowShuffleModal(false)}
+                  aria-label="Închide"
+                  title="Închide"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="shuffle-modal-body">
+                {isFetchingShuffleBooks ? (
+                  <div className="shuffle-empty-state">
+                    <Loader2 size={28} className="spin-icon" />
+                    <p>Căutăm ceva interesant pentru tine...</p>
+                  </div>
+                ) : shuffleGalleryItems.length > 0 ? (
+                  <>
+                    <div className="shuffle-gallery-stage">
+                      <CircularGallery
+                        key={shuffleRound}
+                        items={shuffleGalleryItems}
+                        bend={7.5}
+                        textColor="#71717a"
+                        borderRadius={0.05}
+                        scrollEase={0.35}
+                        itemSize={1.02}
+                        itemAspect={0.72}
+                        gap={0.06}
+                        wave={0}
+                        shadow={0}
+                        scrollSpeed={5}
+                        autoScroll={isShuffling && shuffleCoversReady ? 75 : 0}
+                        snap={true}
+                        intro={false}
+                        showTitles={false}
+                        openOnClick={false}
+                        onReady={() => setShuffleCoversReady(true)}
+                        onActiveChange={(index) => setShuffleActiveIndex(index)}
+                        onItemClick={(_item, index) => {
+                          if (isShuffling) return
+                          const clickedBook = shuffleBooks[index]
+                          if (clickedBook) handleOpenFeedBook(clickedBook)
+                        }}
+                      />
+                    </div>
+
+                    <div className="shuffle-controls-row">
+                      <button
+                        type="button"
+                        className="shuffle-again-btn"
+                        onClick={() => startShuffleRound(false)}
+                        disabled={isShuffling || isFetchingShuffleBooks}
+                      >
+                        <Shuffle size={16} />
+                        <span>{isShuffling ? 'Se amestecă...' : 'Amestecă din nou'}</span>
+                      </button>
+                    </div>
+
+                    {!isShuffling && selectedShuffleBook && (
+                      <div
+                        className="shuffle-selected-card"
+                        onClick={() => handleOpenFeedBook(selectedShuffleBook)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleOpenFeedBook(selectedShuffleBook)
+                          }
+                        }}
+                      >
+                        {selectedShuffleBook.imageUrl ? (
+                          <img
+                            src={selectedShuffleBook.imageUrl}
+                            alt={selectedShuffleBook.title}
+                            className="shuffle-selected-cover"
+                          />
+                        ) : (
+                          <div className="shuffle-selected-cover-placeholder">
+                            <BookOpen size={22} />
+                          </div>
+                        )}
+                        <div className="shuffle-selected-info">
+                          <span className="shuffle-selected-kicker">Carte selectată</span>
+                          <h3 className="shuffle-selected-title">{selectedShuffleBook.title}</h3>
+                          {selectedShuffleBook.author && (
+                            <p className="shuffle-selected-author">{selectedShuffleBook.author}</p>
+                          )}
+                          <div className="shuffle-selected-actions">
+                            {(() => {
+                              const savedShelfLabel = getFeedBookSavedShelfLabel(selectedShuffleBook)
+                              const isSaved = Boolean(savedShelfLabel)
+                              const isAddingThis = quickAddingBookId === String(selectedShuffleBook.bookId || selectedShuffleBook.id || '')
+                              return (
+                                <button
+                                  type="button"
+                                  className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
+                                  disabled={isSaved || isAddingThis}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleQuickAddFeedBook(selectedShuffleBook, e)
+                                  }}
+                                  title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
+                                >
+                                  {isAddingThis ? (
+                                    <Loader2 size={11} className="spin-icon" />
+                                  ) : isSaved ? (
+                                    <Check size={11} strokeWidth={2.5} />
+                                  ) : (
+                                    <Plus size={11} strokeWidth={2.5} />
+                                  )}
+                                  <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
+                                </button>
+                              )
+                            })()}
+                            <span className="shuffle-selected-details-hint">Vezi detalii →</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="shuffle-empty-state">
+                    <p>Nu există suficiente cărți cu copertă disponibile pentru amestecare.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       </main>
     </div>
   )

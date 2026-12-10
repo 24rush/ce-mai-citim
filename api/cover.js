@@ -168,14 +168,72 @@ export const UPSERT_COVER_SQL = `
   RETURNING isbn, url;
 `.trim()
 
+const isDisallowedProxyHost = (hostname = '') => {
+  const host = String(hostname || '').toLowerCase()
+  if (!host) return true
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return true
+  if (/^(127\.|10\.|192\.168\.|0\.|169\.254\.)/.test(host)) return true
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return true
+  if (host === '::1' || host.startsWith('[::1]') || host.startsWith('fc') || host.startsWith('fd')) return true
+  return false
+}
+
+const handleProxyCoverGet = async (req, res) => {
+  const rawUrl = String(req.query?.url || '').trim()
+  if (!rawUrl) {
+    return res.status(400).json({ error: 'Missing url query parameter.' })
+  }
+
+  let parsed
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return res.status(400).json({ error: 'Invalid cover URL.' })
+  }
+
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || isDisallowedProxyHost(parsed.hostname)) {
+    return res.status(400).json({ error: 'Unsupported cover URL host.' })
+  }
+
+  try {
+    const upstream = await fetch(parsed.toString(), {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'goodreads-lib-cover-proxy/1.0',
+        Accept: 'image/*,*/*;q=0.8',
+      },
+    })
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ error: `Upstream cover error (${upstream.status})` })
+    }
+    const contentType = String(upstream.headers.get('content-type') || 'image/jpeg')
+    if (!contentType.toLowerCase().startsWith('image/')) {
+      return res.status(415).json({ error: 'Upstream resource is not an image.' })
+    }
+    const arrayBuffer = await upstream.arrayBuffer()
+    const buffer = Buffer.from(arrayBuffer)
+    res.setHeader('Content-Type', contentType)
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800')
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    return res.status(200).send(buffer)
+  } catch (error) {
+    console.error('Failed to proxy book cover:', error)
+    return res.status(502).json({ error: 'Failed to fetch upstream cover.' })
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
-    res.setHeader('Allow', 'POST, OPTIONS')
+    res.setHeader('Allow', 'GET, POST, OPTIONS')
     return res.status(204).end ? res.status(204).end() : res.status(204).json({})
   }
 
+  if (req.method === 'GET' && req.query?.url) {
+    return handleProxyCoverGet(req, res)
+  }
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST, OPTIONS')
+    res.setHeader('Allow', 'GET, POST, OPTIONS')
     return res.status(405).json({ error: 'Method Not Allowed' })
   }
 

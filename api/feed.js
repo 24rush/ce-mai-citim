@@ -374,6 +374,57 @@ export const getBookById = async ({ bookId, queryFn }) => {
   }
 }
 
+export async function getRandomBooks({ limit = 10, userId = null, queryFn = null } = {}) {
+  const executeQuery = queryFn || (await createDefaultDbQuery())
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 25)
+  const cleanUserId = userId ? String(userId).trim() : ''
+  const params = cleanUserId ? [safeLimit, cleanUserId] : [safeLimit]
+  const excludeShelvedClause = cleanUserId
+    ? `AND NOT EXISTS (
+        SELECT 1
+        FROM user_shelves us
+        WHERE us.user_id = $2
+          AND us.book_id = b.book_id
+      )`
+    : ''
+  const rows = await executeQuery(
+    `SELECT
+      b.book_id,
+      b.title,
+      b.author,
+      b.isbn,
+      b.publisher,
+      b.binding,
+      b.number_of_pages,
+      b.original_publication_year,
+      b.description,
+      b.main_category,
+      cov.url AS cover_url
+     FROM books b
+     JOIN covers cov ON cov.isbn = b.isbn AND b.isbn IS NOT NULL AND b.isbn <> ''
+     WHERE NULLIF(TRIM(cov.url), '') IS NOT NULL
+     ${excludeShelvedClause}
+     ORDER BY RANDOM()
+     LIMIT $1`,
+    params,
+  )
+  return (rows || []).map((row) => ({
+    id: row.book_id,
+    bookId: row.book_id,
+    title: row.title || '',
+    author: row.author || '',
+    isbn: row.isbn || '',
+    publisher: row.publisher || '',
+    binding: row.binding || '',
+    pages: row.number_of_pages || 0,
+    publishedYear: row.original_publication_year || 0,
+    description: row.description || '',
+    mainCategory: row.main_category || '',
+    coverUrl: row.cover_url || '',
+    imageUrl: row.cover_url || '',
+  }))
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.setHeader('Allow', 'GET, OPTIONS')
@@ -396,6 +447,14 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: 'Book not found.' })
       }
       return res.status(200).json({ success: true, book })
+    }
+
+    const randomBooksCount = req.query?.randomBooks ? parseInt(req.query.randomBooks, 10) : null
+    if (randomBooksCount && randomBooksCount > 0) {
+      const userId = req.query?.userId ? String(req.query.userId).trim() : null
+      const books = await getRandomBooks({ limit: randomBooksCount, userId, queryFn: executeQuery })
+      res.setHeader('Cache-Control', 'no-store')
+      return res.status(200).json({ success: true, books })
     }
 
     const limit = req.query?.limit ? parseInt(req.query.limit, 10) : 20
