@@ -90,17 +90,36 @@ export const syncUserProfile = async ({
   const cleanExistingId = String(existingUserId || '').trim()
   const isValidExistingId = /^[a-zA-Z0-9]{8}$/.test(cleanExistingId)
 
-  // 1. Check & touch last_access in a single round-trip if user already exists for this auth_user_id
+  // 1. Check & touch last_access (+ fetch collection summaries) in a single round-trip if user already exists
   const existingUserRows = await executeQuery(
-      'UPDATE users SET last_access = NOW() WHERE auth_user_id = $1 RETURNING user_id, display_name, auth_user_id, COALESCE(description, \'\') AS description;',
-      [cleanAuthId],
-    )
+    `UPDATE users
+     SET last_access = NOW()
+     WHERE auth_user_id = $1
+     RETURNING
+       user_id,
+       display_name,
+       auth_user_id,
+       COALESCE(description, '') AS description,
+       COALESCE(
+         (SELECT json_agg(json_build_object('id', c.collection_id::text, 'title', c.title) ORDER BY c.created_at DESC)
+          FROM collections c
+          WHERE c.user_id = users.user_id),
+         '[]'::json
+       ) AS collections;`.trim(),
+    [cleanAuthId],
+  )
 
-    if (existingUserRows && existingUserRows.length > 0) {
-      const row = existingUserRows[0]
-      const profileUrl = baseUrl ? `${baseUrl}/${row.user_id}` : `/${row.user_id}`
+  if (existingUserRows && existingUserRows.length > 0) {
+    const row = existingUserRows[0]
+    const profileUrl = baseUrl ? `${baseUrl}/${row.user_id}` : `/${row.user_id}`
 
-      let collections = []
+    let collections = []
+    if (Array.isArray(row.collections)) {
+      collections = row.collections.map((c) => ({
+        id: String(c.id),
+        title: c.title,
+      }))
+    } else {
       try {
         const colRows = await executeQuery(
           'SELECT collection_id, title FROM collections WHERE user_id = $1 ORDER BY created_at DESC;',
@@ -113,6 +132,7 @@ export const syncUserProfile = async ({
       } catch {
         collections = []
       }
+    }
 
       return {
         userId: row.user_id,

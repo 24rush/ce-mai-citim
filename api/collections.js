@@ -283,6 +283,12 @@ export const getExploreCollections = async ({ queryFn } = {}) => {
       WHERE is_private = FALSE
       ORDER BY created_at DESC
       LIMIT 30
+    ),
+    favorite_counts AS (
+      SELECT collection_id, COUNT(*)::int AS favorite_count
+      FROM collection_favorites
+      WHERE collection_id IN (SELECT collection_id FROM top_collections)
+      GROUP BY collection_id
     )
     SELECT
       c.collection_id,
@@ -292,7 +298,7 @@ export const getExploreCollections = async ({ queryFn } = {}) => {
       c.is_private,
       c.created_at AS collection_created_at,
       COALESCE(u.display_name, '') AS display_name,
-      COALESCE((SELECT COUNT(*)::int FROM collection_favorites cf_count WHERE cf_count.collection_id = c.collection_id), 0) AS favorite_count,
+      COALESCE(fc.favorite_count, 0) AS favorite_count,
       b.book_id,
       b.title,
       b.author,
@@ -306,6 +312,7 @@ export const getExploreCollections = async ({ queryFn } = {}) => {
       cb.created_at AS book_added_at,
       COALESCE(cv.url, '') AS cover_url
     FROM top_collections c
+    LEFT JOIN favorite_counts fc ON fc.collection_id = c.collection_id
     LEFT JOIN users u ON u.user_id = c.user_id
     LEFT JOIN collection_books cb ON cb.collection_id = c.collection_id
     LEFT JOIN books b ON b.book_id = cb.book_id

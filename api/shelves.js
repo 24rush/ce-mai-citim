@@ -72,16 +72,13 @@ export const saveBookToShelf = async ({
 
   const coverUrl = book.coverUrl || book.imageUrl
   const cleanIsbnVal = String(isbn || '').replace(/[^0-9X]/gi, '').trim()
-  if (coverUrl && cleanIsbnVal) {
-    try {
-      await executeQuery(
-        `INSERT INTO covers (isbn, url) VALUES ($1, $2) ON CONFLICT (isbn) DO UPDATE SET url = EXCLUDED.url;`,
-        [cleanIsbnVal, coverUrl]
-      )
-    } catch {
-      // Best effort
-    }
-  }
+  const coverPromise =
+    coverUrl && cleanIsbnVal
+      ? executeQuery(
+          `INSERT INTO covers (isbn, url) VALUES ($1, $2) ON CONFLICT (isbn) DO UPDATE SET url = EXCLUDED.url;`,
+          [cleanIsbnVal, coverUrl],
+        ).catch(() => {})
+      : Promise.resolve()
 
   // 2. Upsert user shelf connection
   let shelfSql
@@ -121,7 +118,7 @@ export const saveBookToShelf = async ({
     shelfParams = [cleanUserId, cleanBookId, cleanShelf]
   }
 
-  const rows = await executeQuery(shelfSql, shelfParams)
+  const [rows] = await Promise.all([executeQuery(shelfSql, shelfParams), coverPromise])
   const finalShelf = rows?.[0]?.bookshelves || cleanShelf
   const finalRating = Number(rows?.[0]?.my_rating) || (rating !== undefined && rating !== null ? Number(rating) : 0)
   const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '/')
@@ -163,64 +160,21 @@ export const rateBook = async ({ userId, bookId, rating, queryFn }) => {
   const cleanRating = Math.min(5, Math.max(0, parseInt(rating, 10) || 0))
   const executeQuery = queryFn || (await createDefaultDbQuery())
 
-  // Check if book exists in user_shelves
-  const checkSql = `
-    SELECT bookshelves FROM user_shelves
-    WHERE user_id = $1 AND book_id = $2
-    LIMIT 1;
-  `.trim()
-
-  const existing = await executeQuery(checkSql, [cleanUserId, cleanBookId])
-
-  if (existing && existing.length > 0) {
-    const updateSql = `
-      UPDATE user_shelves
-      SET my_rating = $3,
-          date_read = CASE WHEN bookshelves = 'read' THEN COALESCE(date_read, CURRENT_DATE) ELSE date_read END,
-          updated_at = NOW()
-      WHERE user_id = $1 AND book_id = $2
-      RETURNING user_id, book_id, bookshelves, my_rating, TO_CHAR(date_read, 'YYYY/MM/DD') AS date_read;
-    `.trim()
-
-    const rows = await executeQuery(updateSql, [cleanUserId, cleanBookId, cleanRating])
-    const finalShelf = rows?.[0]?.bookshelves || existing[0]?.bookshelves || 'read'
-
-    await recordFeedEvent({
-      userId: cleanUserId,
-      eventType: 'book_rated',
-      bookId: cleanBookId,
-      metadata: {
-        rating: cleanRating,
-        shelf: finalShelf,
-      },
-      queryFn: executeQuery,
-    })
-
-    return {
-      success: true,
-      userId: cleanUserId,
-      bookId: cleanBookId,
-      shelf: finalShelf,
-      myRating: Number(rows?.[0]?.my_rating) || cleanRating,
-      dateRead: rows?.[0]?.date_read || '',
-    }
-  }
-
-  // If not yet saved on user_shelves, insert on 'read' shelf as default
-  const insertSql = `
+  // Upsert rating: preserves existing shelf if already saved, or inserts on 'read' shelf as default
+  const upsertSql = `
     INSERT INTO user_shelves (
       user_id, book_id, bookshelves, my_rating, date_added, date_read, updated_at
     )
-    VALUES ($1, $2, 'read', $3, NOW(), CURRENT_DATE, NOW())
+    VALUES ($1, $2, 'read', $3, CURRENT_DATE, CURRENT_DATE, NOW())
     ON CONFLICT (user_id, book_id)
     DO UPDATE SET
       my_rating = EXCLUDED.my_rating,
-      date_read = COALESCE(user_shelves.date_read, CURRENT_DATE),
+      date_read = CASE WHEN user_shelves.bookshelves = 'read' THEN COALESCE(user_shelves.date_read, CURRENT_DATE) ELSE user_shelves.date_read END,
       updated_at = NOW()
     RETURNING user_id, book_id, bookshelves, my_rating, TO_CHAR(date_read, 'YYYY/MM/DD') AS date_read;
   `.trim()
 
-  const rows = await executeQuery(insertSql, [cleanUserId, cleanBookId, cleanRating])
+  const rows = await executeQuery(upsertSql, [cleanUserId, cleanBookId, cleanRating])
   const finalShelf = rows?.[0]?.bookshelves || 'read'
 
   await recordFeedEvent({
@@ -240,7 +194,7 @@ export const rateBook = async ({ userId, bookId, rating, queryFn }) => {
     bookId: cleanBookId,
     shelf: finalShelf,
     myRating: Number(rows?.[0]?.my_rating) || cleanRating,
-    dateRead: rows?.[0]?.date_read || (rows?.[0]?.bookshelves === 'read' ? new Date().toISOString().slice(0, 10).replace(/-/g, '/') : ''),
+    dateRead: rows?.[0]?.date_read || (finalShelf === 'read' ? new Date().toISOString().slice(0, 10).replace(/-/g, '/') : ''),
   }
 }
 

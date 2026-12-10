@@ -4340,8 +4340,17 @@ function App() {
           }
           : prev
       )
-      if (cookieUserId) {
-        setBooksFetchTrigger((prev) => prev + 1)
+      const cachedLib = booksByUserIdCacheRef.current.get(String(activeUser))
+      if (cachedLib?.books) {
+        booksByUserIdCacheRef.current.set(String(activeUser), {
+          ...cachedLib,
+          books: cachedLib.books.filter(
+            (b) =>
+              String(b.bookId || '') !== bookId &&
+              String(b.id || '') !== bookId &&
+              !(selectedBook.id && String(b.id) === String(selectedBook.id)),
+          ),
+        })
       }
     } catch (err) {
       console.error('Error removing book from shelf:', err)
@@ -6303,6 +6312,10 @@ function App() {
                                   />
                                 ))}
                               </div>
+                            )}
+
+                            {singleBook.description && (
+                              <p className="feed-book-description">{singleBook.description}</p>
                             )}
 
                             <div className="feed-single-book-actions">

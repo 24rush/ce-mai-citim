@@ -27,7 +27,11 @@ const loadEnvFileIfPresent = (filePath) => {
   }
 }
 
+let envLoaded = false
+
 export const ensureEnvLoaded = () => {
+  if (envLoaded) return
+  envLoaded = true
   loadEnvFileIfPresent(path.resolve(process.cwd(), '.env.local'))
   loadEnvFileIfPresent(path.resolve(process.cwd(), '.env'))
 }

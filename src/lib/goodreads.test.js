@@ -1362,7 +1362,7 @@ test('rateBook sets date_read to CURRENT_DATE on read shelf for new books', asyn
   assert.equal(result.shelf, 'read')
   assert.equal(result.myRating, 5)
   assert.equal(result.dateRead, '2026/11/21')
-  assert.match(executedQueries[1].sql, /CURRENT_DATE/)
+  assert.match(executedQueries[0].sql, /CURRENT_DATE/)
 })
 
 test('getBookShelfStatus returns shelf status for user book', async () => {
@@ -1520,10 +1520,7 @@ test('rateBook updates rating in user_shelves or inserts read shelf entry', asyn
   const executed = []
   const mockDbQuery = async (sql, values) => {
     executed.push({ sql, values })
-    if (sql.includes('SELECT bookshelves')) {
-      return [{ bookshelves: 'read' }]
-    }
-    if (sql.includes('UPDATE user_shelves')) {
+    if (sql.includes('INSERT INTO user_shelves')) {
       return [{ bookshelves: 'read', my_rating: values[2] }]
     }
     return []
@@ -1541,10 +1538,10 @@ test('rateBook updates rating in user_shelves or inserts read shelf entry', asyn
   assert.equal(result.bookId, 'book456')
   assert.equal(result.shelf, 'read')
   assert.equal(result.myRating, 5)
-  assert.equal(executed.length, 3)
-  assert.match(executed[1].sql, /UPDATE user_shelves/)
-  assert.deepEqual(executed[1].values, ['user1234', 'book456', 5])
-  assert.match(executed[2].sql, /INSERT INTO feed_events/)
+  assert.equal(executed.length, 2)
+  assert.match(executed[0].sql, /INSERT INTO user_shelves/)
+  assert.deepEqual(executed[0].values, ['user1234', 'book456', 5])
+  assert.match(executed[1].sql, /INSERT INTO feed_events/)
 })
 
 test('getUserShelves returns all user books alongside their reviews at page load', async () => {
