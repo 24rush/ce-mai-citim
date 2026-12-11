@@ -4859,19 +4859,22 @@ function App() {
   )
 
   useEffect(() => {
-    if (!isAnyModalOpen || typeof document === 'undefined') return undefined
+    if (typeof document === 'undefined') return undefined
 
     const htmlEl = document.documentElement
     const bodyEl = document.body
-    const prevHtmlOverflow = htmlEl.style.overflow
-    const prevBodyOverflow = bodyEl.style.overflow
 
-    htmlEl.style.overflow = 'hidden'
-    bodyEl.style.overflow = 'hidden'
+    if (isAnyModalOpen) {
+      htmlEl.style.overflow = 'hidden'
+      bodyEl.style.overflow = 'hidden'
+    } else {
+      htmlEl.style.overflow = ''
+      bodyEl.style.overflow = ''
+    }
 
     return () => {
-      htmlEl.style.overflow = prevHtmlOverflow
-      bodyEl.style.overflow = prevBodyOverflow
+      htmlEl.style.overflow = ''
+      bodyEl.style.overflow = ''
     }
   }, [isAnyModalOpen])
 
@@ -7585,7 +7588,7 @@ function App() {
                         bend={6.5}
                         textColor="#71717a"
                         borderRadius={0.02}
-                        scrollEase={isShuffling ? 0.25 : 0.045}
+                        scrollEase={isShuffling ? 0.35 : 0.1}
                         itemSize={1.18}
                         itemAspect={0.7}
                         gap={0.06}
