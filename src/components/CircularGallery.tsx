@@ -1035,7 +1035,9 @@ const CircularGallery = ({
           const b = samples[samples.length - 1];
           const span = Math.max(b.t - a.t, 16);
           const speed = ((b.x - a.x) / span) * 1000;
-          state.target -= speed * 0.18 * (settingsRef.current.scrollSpeed / 2);
+          const absSpeed = Math.abs(speed);
+          const flingSeconds = absSpeed > 450 ? 1.45 : absSpeed > 150 ? 0.85 : 0.25;
+          state.target -= speed * flingSeconds * (settingsRef.current.scrollSpeed / 2);
         }
         snapNow();
         return;

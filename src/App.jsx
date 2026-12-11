@@ -25,6 +25,7 @@ import JellyRadio from './components/JellyRadio'
 import GlideSelect from './components/GlideSelect'
 import AuthModalView from './components/AuthModalView'
 import CircularGallery from './components/CircularGallery'
+import { generateBookStoryBlob } from './lib/storyCard'
 import { createClient, isSupabaseConfigured } from './lib/client'
 import './App.css'
 
@@ -1295,6 +1296,7 @@ function App() {
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('')
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [sharedUrl, setSharedUrl] = useState(false)
+  const [isSharingStory, setIsSharingStory] = useState(false)
   const [viewedCollection, setViewedCollection] = useState(null)
   const [showShuffleModal, setShowShuffleModal] = useState(false)
   const [shuffleBooks, setShuffleBooks] = useState([])
@@ -3108,6 +3110,50 @@ function App() {
     }
   }
 
+  const handleShareBookToInstagramStory = async (book) => {
+    if (!book || isSharingStory) return
+    setIsSharingStory(true)
+    try {
+      const blob = await generateBookStoryBlob({
+        title: book.title || '',
+        author: book.author || '',
+        coverUrl: book.imageUrl || book.coverUrl || '',
+        rating: currentBookRating,
+      })
+      const safeSlug = String(book.title || 'carte')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'carte'
+      const file = new File([blob], `${safeSlug}-story.png`, { type: 'image/png' })
+
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: book.title || 'Carte citită',
+          })
+          return
+        } catch (err) {
+          if (err?.name === 'AbortError') return
+        }
+      }
+
+      const objectUrl = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = `${safeSlug}-story.png`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500)
+    } catch (err) {
+      console.error('Failed to generate Instagram Story image:', err)
+    } finally {
+      setIsSharingStory(false)
+    }
+  }
+
   const closeBookDetails = () => {
     if (ratingCloseTimeoutRef.current) {
       clearTimeout(ratingCloseTimeoutRef.current)
@@ -4067,7 +4113,19 @@ function App() {
     })
 
   const startShuffleRound = async (forceNewBatch = false) => {
-    if (!forceNewBatch && shuffleBooks.length > 0 && shuffleSpinsUsed > 0 && shuffleSpinsUsed < 4) {
+    const previouslySelectedId =
+      !forceNewBatch && selectedShuffleBook
+        ? String(selectedShuffleBook.bookId || selectedShuffleBook.id || '')
+        : ''
+
+    if (!forceNewBatch && shuffleBooks.length > 1 && shuffleSpinsUsed > 0 && shuffleSpinsUsed < 4) {
+      const prevIdx =
+        ((shuffleActiveIndex % shuffleBooks.length) + shuffleBooks.length) % shuffleBooks.length
+      const remainingBooks = shuffleBooks.filter((_, idx) => idx !== prevIdx)
+      setShuffleBooks(remainingBooks)
+      setShuffleActiveIndex((prev) =>
+        remainingBooks.length > 0 ? prev % remainingBooks.length : 0,
+      )
       setShuffleSpinsUsed((prev) => prev + 1)
       setShuffleCoversReady(true)
       setIsShuffling(true)
@@ -4112,7 +4170,14 @@ function App() {
       )
       if (requestId !== shuffleRequestIdRef.current) return
       const loadedBooks = nextBooks.filter((_, idx) => preloadResults[idx])
-      nextBooks = (loadedBooks.length > 0 ? loadedBooks : nextBooks).slice(0, 10)
+      const candidatePool = loadedBooks.length > 0 ? loadedBooks : nextBooks
+      const withoutPrevious =
+        previouslySelectedId && candidatePool.length > 1
+          ? candidatePool.filter(
+            (b) => String(b.bookId || b.id || '') !== previouslySelectedId,
+          )
+          : candidatePool
+      nextBooks = (withoutPrevious.length > 0 ? withoutPrevious : candidatePool).slice(0, 10)
     }
 
     setShuffleBooks(nextBooks)
@@ -5867,6 +5932,40 @@ function App() {
                           <QrCode size={18} />
                         </button>
                       ) : null}
+                      {(savedShelf ? targetShelf === 'read' : String(selectedBook?.shelf || '').toLowerCase() === 'read') ? (
+                        <button
+                          type="button"
+                          className="book-detail-action-button"
+                          disabled={isSharingStory}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            handleShareBookToInstagramStory(selectedBook)
+                          }}
+                          aria-label="Distribuie pe Instagram Story"
+                          title="Distribuie pe Instagram Story"
+                        >
+                          {isSharingStory ? (
+                            <Loader2 size={18} className="spin-icon" />
+                          ) : (
+                            <svg
+                              width="18"
+                              height="18"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.9"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                              <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                              <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                            </svg>
+                          )}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="book-detail-action-button"
@@ -7483,18 +7582,18 @@ function App() {
                       <CircularGallery
                         key={shuffleRound}
                         items={shuffleGalleryItems}
-                        bend={7.5}
+                        bend={6.5}
                         textColor="#71717a"
-                        borderRadius={0.05}
-                        scrollEase={0.35}
-                        itemSize={1.02}
-                        itemAspect={0.72}
+                        borderRadius={0.02}
+                        scrollEase={isShuffling ? 0.25 : 0.045}
+                        itemSize={1.18}
+                        itemAspect={0.7}
                         gap={0.06}
                         wave={0}
                         shadow={0}
                         scrollSpeed={5}
                         autoScroll={isShuffling && shuffleCoversReady ? 75 : 0}
-                        snap={true}
+                        snap={!isShuffling}
                         intro={false}
                         showTitles={false}
                         openOnClick={false}
@@ -7545,7 +7644,12 @@ function App() {
                           </div>
                         )}
                         <div className="shuffle-selected-info">
-                          <span className="shuffle-selected-kicker">Carte selectată</span>
+                          <div className="shuffle-selected-top-row">
+                            <span className="shuffle-selected-kicker">Carte selectată</span>
+                            {Number(selectedShuffleBook.pages) > 0 && (
+                              <span className="shuffle-selected-pages">{selectedShuffleBook.pages} pag.</span>
+                            )}
+                          </div>
                           <h3 className="shuffle-selected-title">{selectedShuffleBook.title}</h3>
                           {selectedShuffleBook.author && (
                             <p className="shuffle-selected-author">{selectedShuffleBook.author}</p>
