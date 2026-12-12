@@ -2595,7 +2595,10 @@ test('searchGoogleBooksVolumes returns top 10 mapped books from Google Books', a
   })
 
   assert.ok(requestedUrl.includes('q=Dune'))
-  assert.ok(requestedUrl.includes('maxResults=10'))
+  assert.ok(requestedUrl.includes('maxResults=40'))
+  assert.ok(requestedUrl.includes('fields='))
+  assert.ok(requestedUrl.includes('printType=books'))
+  assert.ok(!requestedUrl.includes('langRestrict'))
   assert.equal(results.length, 1)
   assert.equal(results[0].bookId, 'gb_vol123')
   assert.equal(results[0].title, 'Dune')
@@ -2634,7 +2637,7 @@ test('searchGoogleBooksVolumes filters results to en, fr, and ro languages', asy
 
   assert.deepEqual(
     results.map((r) => r.title),
-    ['English Book', 'Romanian Book', 'French Book'],
+    ['Romanian Book', 'English Book', 'French Book'],
   )
 })
 
@@ -2659,6 +2662,120 @@ test('searchGoogleBooksVolumes sends langRestrict query param when specified', a
   })
 
   assert.ok(requestedUrl.includes('langRestrict=ro'))
+})
+
+test('searchGoogleBooksVolumes ignores langRestrict and language filter for ISBN queries', async () => {
+  let requestedUrl = ''
+  const mockFetch = async (url) => {
+    requestedUrl = url
+    return {
+      ok: true,
+      async json() {
+        return {
+          items: [
+            {
+              id: 'de1',
+              volumeInfo: {
+                title: 'German Edition',
+                language: 'de',
+                industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780441172719' }],
+              },
+            },
+          ],
+        }
+      },
+    }
+  }
+
+  const results = await searchGoogleBooksVolumes({
+    query: '9780441172719',
+    langRestrict: 'en',
+    apiKey: 'test-key',
+    fetchFn: mockFetch,
+  })
+
+  assert.ok(requestedUrl.includes('q=isbn:9780441172719'))
+  assert.ok(!requestedUrl.includes('langRestrict'))
+  assert.equal(results.length, 1)
+  assert.equal(results[0].title, 'German Edition')
+})
+
+test('searchGoogleBooksVolumes de-duplicates volumes and respects the limit', async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    async json() {
+      return {
+        items: [
+          { id: 'a', volumeInfo: { title: 'A', language: 'en' } },
+          { id: 'a', volumeInfo: { title: 'A again', language: 'en' } },
+          { id: 'b', volumeInfo: { title: 'B', language: 'fr' } },
+          { id: 'c', volumeInfo: { title: 'C', language: 'ro' } },
+        ],
+      }
+    },
+  })
+
+  const results = await searchGoogleBooksVolumes({
+    query: 'letters',
+    limit: 2,
+    apiKey: 'test-key',
+    fetchFn: mockFetch,
+  })
+
+  assert.deepEqual(results.map((r) => r.title), ['C', 'A'])
+})
+
+test('searchGoogleBooksVolumes sorts ro first, then en, then fr, keeping Google order within a language', async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    async json() {
+      return {
+        items: [
+          { id: '1', volumeInfo: { title: 'FR 1', language: 'fr' } },
+          { id: '2', volumeInfo: { title: 'EN 1', language: 'en' } },
+          { id: '3', volumeInfo: { title: 'DE 1', language: 'de' } },
+          { id: '4', volumeInfo: { title: 'RO 1', language: 'ro' } },
+          { id: '5', volumeInfo: { title: 'EN 2', language: 'en' } },
+          { id: '6', volumeInfo: { title: 'RO 2', language: 'ro' } },
+          { id: '7', volumeInfo: { title: 'FR 2', language: 'fr' } },
+        ],
+      }
+    },
+  })
+
+  const results = await searchGoogleBooksVolumes({
+    query: 'sort me',
+    limit: 10,
+    apiKey: 'test-key',
+    fetchFn: mockFetch,
+  })
+
+  assert.deepEqual(
+    results.map((r) => r.title),
+    ['RO 1', 'RO 2', 'EN 1', 'EN 2', 'FR 1', 'FR 2'],
+  )
+
+  const limited = await searchGoogleBooksVolumes({
+    query: 'sort me',
+    limit: 3,
+    apiKey: 'test-key',
+    fetchFn: mockFetch,
+  })
+  assert.deepEqual(limited.map((r) => r.title), ['RO 1', 'RO 2', 'EN 1'])
+})
+
+test('search endpoint surfaces Google Books quota errors as 429', async () => {
+  const res = createMockRes()
+  await searchHandler(
+    {
+      method: 'GET',
+      query: { q: 'Dune' },
+      googleBooksApiKey: 'test-key',
+      fetchFn: async () => ({ ok: false, status: 429, async json() { return {} } }),
+    },
+    res,
+  )
+  assert.equal(res.statusCode, 429)
 })
 
 test('search endpoint validates query and handles GET requests', async () => {
@@ -4075,6 +4192,52 @@ test('removeBookFromShelf deletes corresponding shelf_add feed event', async () 
   })
   assert.equal(result.removed, true)
   assert.deepEqual(deletedFeedParams, ['user1234', 'gb_dune'])
+})
+
+test('updateCollection deletes all feed events when collection becomes private', async () => {
+  const executed = []
+  const mockQuery = async (sql, values = []) => {
+    executed.push({ sql, values })
+    if (sql.includes('UPDATE collections')) {
+      return [
+        {
+          collection_id: 'col-55',
+          user_id: '12345678',
+          title: 'Secret List',
+          description: '',
+          is_private: true,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-02T00:00:00Z',
+        },
+      ]
+    }
+    if (sql.includes('DELETE FROM feed_events')) {
+      return [{ id: 10 }, { id: 11 }]
+    }
+    return []
+  }
+
+  const res = createMockRes()
+  await collectionsHandler(
+    {
+      method: 'PATCH',
+      body: {
+        userId: '12345678',
+        collectionId: 'col-55',
+        isPrivate: true,
+      },
+      dbQuery: mockQuery,
+    },
+    res,
+  )
+
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.payload.isPrivate, true)
+  const deleteFeedCall = executed.find((q) => q.sql.includes('DELETE FROM feed_events'))
+  assert.ok(deleteFeedCall, 'Should delete feed_events for the collection')
+  assert.deepEqual(deleteFeedCall.values, ['col-55'])
+  const insertFeedCall = executed.find((q) => q.sql.includes('INSERT INTO feed_events'))
+  assert.equal(insertFeedCall, undefined, 'Should not insert a feed event when making collection private')
 })
 
 

@@ -257,6 +257,37 @@ const renderFeedStatement = (event, onVisitUser, favorites = null) => {
   )
 }
 
+const renderStandardFeedHeader = (event, onVisitUser, favorites = null) => {
+  const { metadata, collection, user, createdAt } = event || {}
+  const userName = user?.displayName || user?.userId || 'Cineva'
+  const userId = user?.userId
+  const targetShelf = collection ? 'collections' : metadata?.shelf || 'read'
+
+  return (
+    <div className="feed-event-header">
+      <div className="feed-collection-author-row">
+        <button
+          type="button"
+          className="feed-avatar-circle"
+          onClick={(e) => {
+            e.stopPropagation()
+            if (userId && onVisitUser) {
+              onVisitUser(userId, targetShelf)
+            }
+          }}
+          title={userId ? `Vezi profilul lui ${userName}` : undefined}
+        >
+          {getUserInitials(userName)}
+        </button>
+        <div className="feed-collection-author-meta">
+          {renderFeedStatement(event, onVisitUser, favorites)}
+          <span className="feed-time">{formatEventTime(createdAt)}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const renderCollectionFeedHeader = (event, onVisitUser, favorites = null, onOpenCollection = null) => {
   const { collection, user, createdAt, books } = event || {}
   const userName = user?.displayName || user?.userId || 'Cineva'
@@ -5699,8 +5730,8 @@ function App() {
                   }, 80)
                 }
               }}
-              trackColor="rgba(38, 35, 46, 0.76)"
-              thumbColor="#8b5cf6"
+              trackColor="rgb(13 13 14 / 76%)"
+              thumbColor="#6637d2"
               textColor="#f4f4f5"
               activeTextColor="#ffffff"
               size="lg"
@@ -6523,10 +6554,7 @@ function App() {
                               {event.eventType === 'collection_updated' && event.collection ? (
                                 renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
                               ) : (
-                                <div className="feed-event-header">
-                                  {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
-                                  <span className="feed-time">{formatEventTime(event.createdAt)}</span>
-                                </div>
+                                renderStandardFeedHeader(event, handleVisitUserProfile, feedFavoriteContext)
                               )}
 
                               {event.collection?.description && (
@@ -6591,10 +6619,7 @@ function App() {
                             {event.eventType === 'collection_updated' && event.collection ? (
                               renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
                             ) : (
-                              <div className="feed-event-header">
-                                {renderFeedStatement(event, handleVisitUserProfile, feedFavoriteContext)}
-                                <span className="feed-time">{formatEventTime(event.createdAt)}</span>
-                              </div>
+                              renderStandardFeedHeader(event, handleVisitUserProfile, feedFavoriteContext)
                             )}
 
                             {event.collection?.description && (

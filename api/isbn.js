@@ -10,6 +10,9 @@ export const getGoogleBooksApiKey = () => {
   ).trim()
 }
 
+export const GOOGLE_BOOKS_VOLUME_FIELDS =
+  'items(id,volumeInfo(title,authors,publishedDate,pageCount,language,description,mainCategory,categories,industryIdentifiers,imageLinks,infoLink,canonicalVolumeLink))'
+
 export const cleanIsbn = (val = '') => {
   if (!val) return ''
   return String(val).replace(/[^0-9X]/gi, '').trim()
@@ -216,7 +219,7 @@ export const searchGoogleBooks = async ({
     try {
       const isbnUrl = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(
         cleanProvidedIsbn,
-      )}&maxResults=5&printType=books${keyParam}`
+      )}&maxResults=5&printType=books&fields=${encodeURIComponent(GOOGLE_BOOKS_VOLUME_FIELDS)}${keyParam}`
       const res = await fetchFn(isbnUrl)
       if (res.ok) {
         const data = await res.json()
@@ -242,7 +245,7 @@ export const searchGoogleBooks = async ({
     try {
       const primaryUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(
         primaryQuery,
-      )}&maxResults=5&printType=books${keyParam}`
+      )}&maxResults=5&printType=books&fields=${encodeURIComponent(GOOGLE_BOOKS_VOLUME_FIELDS)}${keyParam}`
       const res = await fetchFn(primaryUrl)
       if (res.ok) {
         const data = await res.json()
@@ -284,7 +287,7 @@ export const searchGoogleBooks = async ({
     try {
       const fallbackUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(
         fallbackQuery,
-      )}&maxResults=5&printType=books${keyParam}`
+      )}&maxResults=5&printType=books&fields=${encodeURIComponent(GOOGLE_BOOKS_VOLUME_FIELDS)}${keyParam}`
       const fallbackRes = await fetchFn(fallbackUrl)
       if (fallbackRes.ok) {
         const fallbackData = await fallbackRes.json()

@@ -126,6 +126,25 @@ export const removeShelfFeedEvent = async ({ userId, bookId, queryFn }) => {
   }
 }
 
+export const removeCollectionFeedEvents = async ({ collectionId, queryFn }) => {
+  try {
+    const cleanCollectionId = String(collectionId || '').trim()
+    if (!cleanCollectionId) return 0
+
+    const executeQuery = queryFn || (await createDefaultDbQuery())
+    const rows = await executeQuery(
+      `DELETE FROM feed_events
+       WHERE collection_id = $1
+       RETURNING id;`.trim(),
+      [cleanCollectionId],
+    )
+    return rows?.length || 0
+  } catch (err) {
+    console.warn('Failed to remove collection feed events:', err?.message || err)
+    return 0
+  }
+}
+
 export const getFeedEvents = async ({
   limit = 20,
   before = null,

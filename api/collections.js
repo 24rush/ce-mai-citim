@@ -1,6 +1,6 @@
 import { createDefaultDbQuery } from './_lib/db.js'
 import { normalizeCsvBook } from '../src/lib/goodreads.js'
-import { recordFeedEvent } from './feed.js'
+import { recordFeedEvent, removeCollectionFeedEvents } from './feed.js'
 
 const mapCollectionRowToBook = (row, index) =>
   normalizeCsvBook(
@@ -668,17 +668,24 @@ export const addBookToCollection = async ({
 
       const row = rows[0]
 
-      await recordFeedEvent({
-        userId: cleanUserId,
-        eventType: 'collection_updated',
-        collectionId: cleanCollectionId,
-        metadata: {
-          title: row.title,
-          isPrivate: Boolean(row.is_private),
-          ...(description !== undefined ? { description: String(description).slice(0, 140) } : {}),
-        },
-        queryFn: executeQuery,
-      })
+      if (Boolean(row.is_private)) {
+        await removeCollectionFeedEvents({
+          collectionId: cleanCollectionId,
+          queryFn: executeQuery,
+        })
+      } else {
+        await recordFeedEvent({
+          userId: cleanUserId,
+          eventType: 'collection_updated',
+          collectionId: cleanCollectionId,
+          metadata: {
+            title: row.title,
+            isPrivate: false,
+            ...(description !== undefined ? { description: String(description).slice(0, 140) } : {}),
+          },
+          queryFn: executeQuery,
+        })
+      }
 
       return {
         success: true,
