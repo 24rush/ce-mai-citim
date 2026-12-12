@@ -7358,10 +7358,24 @@ function App() {
                         <div className="search-result-author" title={book.author}>
                           {book.author}
                         </div>
-                        {book.publishedYear ? (
-                          <span className="search-result-year">
-                            {book.publishedYear}
-                          </span>
+                        {(book.publishedYear || book.language || Number(book.pages) > 0) ? (
+                          <div className="search-result-meta">
+                            {book.publishedYear ? (
+                              <span className="search-result-year">
+                                {book.publishedYear}
+                              </span>
+                            ) : null}
+                            {book.language ? (
+                              <span className="search-result-year">
+                                {String(book.language).toUpperCase()}
+                              </span>
+                            ) : null}
+                            {Number(book.pages) > 0 ? (
+                              <span className="search-result-year search-result-pages">
+                                {book.pages} pag.
+                              </span>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                     </div>

@@ -2609,6 +2609,58 @@ test('searchGoogleBooksVolumes returns top 10 mapped books from Google Books', a
   assert.equal(results[0].link, 'https://books.google.com/dune')
 })
 
+test('searchGoogleBooksVolumes filters results to en, fr, and ro languages', async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    async json() {
+      return {
+        items: [
+          { id: '1', volumeInfo: { title: 'English Book', language: 'en' } },
+          { id: '2', volumeInfo: { title: 'German Book', language: 'de' } },
+          { id: '3', volumeInfo: { title: 'Romanian Book', language: 'ro' } },
+          { id: '4', volumeInfo: { title: 'French Book', language: 'FR' } },
+          { id: '5', volumeInfo: { title: 'Spanish Book', language: 'es' } },
+        ],
+      }
+    },
+  })
+
+  const results = await searchGoogleBooksVolumes({
+    query: 'Book',
+    limit: 10,
+    apiKey: 'test-key',
+    fetchFn: mockFetch,
+  })
+
+  assert.deepEqual(
+    results.map((r) => r.title),
+    ['English Book', 'Romanian Book', 'French Book'],
+  )
+})
+
+test('searchGoogleBooksVolumes sends langRestrict query param when specified', async () => {
+  let requestedUrl = ''
+  const mockFetch = async (url) => {
+    requestedUrl = url
+    return {
+      ok: true,
+      async json() {
+        return { items: [] }
+      },
+    }
+  }
+
+  await searchGoogleBooksVolumes({
+    query: 'Dune',
+    limit: 10,
+    langRestrict: 'ro',
+    apiKey: 'test-key',
+    fetchFn: mockFetch,
+  })
+
+  assert.ok(requestedUrl.includes('langRestrict=ro'))
+})
+
 test('search endpoint validates query and handles GET requests', async () => {
   const reqMissingQ = { method: 'GET', query: {} }
   const resMissingQ = createMockRes()

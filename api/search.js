@@ -13,6 +13,7 @@ import {
 export const searchGoogleBooksVolumes = async ({
   query,
   limit = 10,
+  langRestrict = '',
   apiKey = getGoogleBooksApiKey(),
   fetchFn = fetch,
 } = {}) => {
@@ -20,17 +21,20 @@ export const searchGoogleBooksVolumes = async ({
   if (!cleanQuery) return []
 
   const keyParam = apiKey ? `&key=${encodeURIComponent(apiKey)}` : ''
+  const langParam = langRestrict
+    ? `&langRestrict=${encodeURIComponent(String(langRestrict).trim().toLowerCase())}`
+    : ''
   const maxResults = Math.min(Math.max(Number.parseInt(limit, 10) || 10, 1), 20)
 
   let apiUrl
   if (isValidIsbn(cleanQuery)) {
     apiUrl = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(
       cleanIsbn(cleanQuery),
-    )}&maxResults=${maxResults}&printType=books${keyParam}`
+    )}&maxResults=${maxResults}&printType=books${langParam}${keyParam}`
   } else {
     apiUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(
       cleanQuery,
-    )}&maxResults=${maxResults}&printType=books${keyParam}`
+    )}&maxResults=${maxResults}&printType=books${langParam}${keyParam}`
   }
 
   const res = await fetchFn(apiUrl)
@@ -40,8 +44,14 @@ export const searchGoogleBooksVolumes = async ({
 
   const data = await res.json()
   const items = Array.isArray(data?.items) ? data.items : []
+  const allowedLanguages = new Set(['en', 'fr', 'ro'])
 
-  return items.slice(0, maxResults).map((item) => {
+  const filteredItems = items.filter((item) => {
+    const lang = String(item?.volumeInfo?.language || '').trim().toLowerCase()
+    return !lang || allowedLanguages.has(lang)
+  })
+
+  return filteredItems.slice(0, maxResults).map((item) => {
     const vol = item?.volumeInfo || {}
     const isbn = extractIsbnFromVolume(item)
     const coverUrl = extractCoverFromVolume(item)
@@ -60,6 +70,7 @@ export const searchGoogleBooksVolumes = async ({
         : (vol.authors || 'Autor necunoscut'),
       publishedYear: publishedYear || null,
       pages: pageCount || null,
+      language: vol.language ? String(vol.language).trim() : null,
       description: description || null,
       mainCategory: mainCategory || null,
       isbn: isbn || null,
@@ -89,15 +100,39 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Search query "q" is required.' })
   }
 
-  const limit = req.query?.limit ? Number.parseInt(req.query.limit, 10) : 10
+  const limit = Math.min(Math.max(Number.parseInt(req.query?.limit, 10) || 10, 1), 20)
+  const requestedLang = String(req.query?.lang || '').trim().toLowerCase()
+  const targetLanguages = ['en', 'fr', 'ro'].includes(requestedLang)
+    ? [requestedLang]
+    : ['en', 'ro', 'fr']
 
   try {
-    const books = await searchGoogleBooksVolumes({
-      query: q,
-      limit,
-      apiKey: req.googleBooksApiKey,
-      fetchFn: req.fetchFn,
-    })
+    const perLangResults = await Promise.all(
+      targetLanguages.map((lang) =>
+        searchGoogleBooksVolumes({
+          query: q,
+          limit,
+          langRestrict: lang,
+          apiKey: req.googleBooksApiKey,
+          fetchFn: req.fetchFn,
+        }).catch(() => []),
+      ),
+    )
+
+    const seen = new Set()
+    const books = []
+    const maxLen = Math.max(0, ...perLangResults.map((arr) => arr.length))
+    for (let i = 0; i < maxLen && books.length < limit; i += 1) {
+      for (const langList of perLangResults) {
+        const book = langList[i]
+        if (!book) continue
+        const key = String(book.bookId || book.isbn || book.title || '')
+        if (!key || seen.has(key)) continue
+        seen.add(key)
+        books.push(book)
+        if (books.length >= limit) break
+      }
+    }
 
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
     return res.status(200).json({ success: true, books })
