@@ -157,7 +157,11 @@ export async function generateBookStoryBlob({
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   ctx.fillText('Ce mai citim', STORY_WIDTH / 2, brandY)
-  ctx.fillStyle = 'rgba(167, 139, 250, 0.85)'
+  const accentRgb =
+    (typeof document !== 'undefined' &&
+      getComputedStyle(document.documentElement).getPropertyValue('--accent-300-rgb').trim()) ||
+    '56, 189, 248'
+  ctx.fillStyle = `rgba(${accentRgb}, 0.85)`
   ctx.fillRect(STORY_WIDTH / 2 - 56, brandY + 80, 112, 4)
   ctx.restore()
 

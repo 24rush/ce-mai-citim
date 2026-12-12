@@ -2786,22 +2786,41 @@ function App() {
     }
   }, [cookieUserId])
 
-  const loggedInUserBook = useMemo(() => {
-    if (!selectedBook) return null
-    const bookId = String(selectedBook.bookId || selectedBook.id || '')
-    if (userShelvesByBookId[bookId]) {
-      return userShelvesByBookId[bookId]
-    }
-    const cleanBookIsbn = String(selectedBook.isbn || selectedBook.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
-    if (cleanBookIsbn) {
-      const match = Object.values(userShelvesByBookId).find((b) => {
-        const itemIsbn = String(b.isbn || b.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
-        return itemIsbn && itemIsbn === cleanBookIsbn
-      })
-      if (match) return match
-    }
-    return null
-  }, [selectedBook, userShelvesByBookId])
+  const findUserShelfEntry = useCallback(
+    (book) => {
+      if (!book) return null
+      const bookId = String(book.bookId || book.id || '')
+      if (bookId && userShelvesByBookId[bookId]) {
+        return userShelvesByBookId[bookId]
+      }
+      const cleanIsbn = String(book.isbn || book.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
+      if (cleanIsbn) {
+        const isbnMatch = Object.values(userShelvesByBookId).find((b) => {
+          const itemIsbn = String(b.isbn || b.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
+          return itemIsbn && itemIsbn === cleanIsbn
+        })
+        if (isbnMatch) return isbnMatch
+      }
+      const cleanTitle = String(book.title || '').trim().toLowerCase()
+      const cleanAuthor = String(book.author || '').trim().toLowerCase()
+      if (cleanTitle) {
+        return (
+          Object.values(userShelvesByBookId).find((b) => {
+            const itemTitle = String(b.title || '').trim().toLowerCase()
+            const itemAuthor = String(b.author || '').trim().toLowerCase()
+            return itemTitle === cleanTitle && (!cleanAuthor || !itemAuthor || itemAuthor === cleanAuthor)
+          }) || null
+        )
+      }
+      return null
+    },
+    [userShelvesByBookId],
+  )
+
+  const loggedInUserBook = useMemo(
+    () => findUserShelfEntry(selectedBook),
+    [selectedBook, findUserShelfEntry],
+  )
 
   const currentBookRating = useMemo(() => {
     if (!selectedBook) return 0
@@ -3846,31 +3865,7 @@ function App() {
     window.history.pushState({}, '', `/${targetUserId}/${targetShelf}`)
   }
 
-  const getFeedBookSavedEntry = (book) => {
-    if (!book) return null
-    const bookId = String(book.bookId || book.id || '')
-    if (bookId && userShelvesByBookId[bookId]) return userShelvesByBookId[bookId]
-    const cleanIsbn = String(book.isbn || '').replace(/[^0-9X]/gi, '').trim()
-    if (cleanIsbn) {
-      const isbnMatch = Object.values(userShelvesByBookId).find((b) => {
-        const itemIsbn = String(b.isbn || b.isbn13 || '').replace(/[^0-9X]/gi, '').trim()
-        return itemIsbn && itemIsbn === cleanIsbn
-      })
-      if (isbnMatch) return isbnMatch
-    }
-    const cleanTitle = String(book.title || '').trim().toLowerCase()
-    const cleanAuthor = String(book.author || '').trim().toLowerCase()
-    if (cleanTitle) {
-      return (
-        Object.values(userShelvesByBookId).find((b) => {
-          const itemTitle = String(b.title || '').trim().toLowerCase()
-          const itemAuthor = String(b.author || '').trim().toLowerCase()
-          return itemTitle === cleanTitle && (!cleanAuthor || !itemAuthor || itemAuthor === cleanAuthor)
-        }) || null
-      )
-    }
-    return null
-  }
+  const getFeedBookSavedEntry = (book) => findUserShelfEntry(book)
 
   const isFeedBookSaved = (book) => Boolean(getFeedBookSavedEntry(book))
 
@@ -5610,7 +5605,7 @@ function App() {
           >
             {!isCheckingAuth && isVisitingOtherUser && username ? (
               <h1 className="text-4xl font-black tracking-[-0.04em] text-slate-50 md:text-6xl">
-                Bibliotecă <span className="text-violet-300">{username}</span>
+                Bibliotecă <span className="text-[var(--accent-200)]">{username}</span>
               </h1>
             ) : !isCheckingAuth && !isVisitingOtherUser && isUserLoggedIn && loggedInUserName ? (
               <h1 className="text-4xl font-black tracking-[-0.04em] text-slate-50 md:text-6xl">
@@ -5731,7 +5726,7 @@ function App() {
                 }
               }}
               trackColor="rgb(13 13 14 / 76%)"
-              thumbColor="#6637d2"
+              thumbColor="var(--accent-600)"
               textColor="#f4f4f5"
               activeTextColor="#ffffff"
               size="lg"
@@ -5761,8 +5756,8 @@ function App() {
                   setRequestedBookId('')
                   setSelectedBook(null)
                 }}
-                chipColor="rgba(38, 35, 46, 0.76)"
-                activeColor="rgba(255, 255, 255, 0.14)"
+                chipColor="rgba(15, 23, 42, 0.76)"
+                activeColor="rgba(var(--accent-500-rgb), 0.3)"
                 textColor="#f4f4f5"
                 activeTextColor="#ffffff"
                 size="sm"
@@ -5785,8 +5780,8 @@ function App() {
                 }))}
                 value={!isOwnProfile && (activeCollectionFilter === 'private' || activeCollectionFilter === 'saved') ? 'all' : activeCollectionFilter}
                 onChange={(value) => setActiveCollectionFilter(value)}
-                chipColor="rgba(38, 35, 46, 0.76)"
-                activeColor="rgba(255, 255, 255, 0.14)"
+                chipColor="rgba(15, 23, 42, 0.76)"
+                activeColor="rgba(var(--accent-500-rgb), 0.3)"
                 textColor="#f4f4f5"
                 activeTextColor="#ffffff"
                 size="sm"
@@ -5949,6 +5944,41 @@ function App() {
                         <strong>{selectedBook.publishedYear || 'N/A'}</strong>
                       </div>
                     </div>
+
+                    {(savedShelf ? targetShelf === 'read' : String(selectedBook?.shelf || '').toLowerCase() === 'read') ? (
+                      <div
+                        className="book-detail-rating-section"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onPointerUp={(event) => event.stopPropagation()}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <div className="book-detail-rating-inline">
+                          <span className="book-detail-label">Evaluare</span>
+                          <div className="book-detail-rating-stars">
+                            <PeekRating
+                              value={currentBookRating}
+                              defaultValue={currentBookRating || 0}
+                              count={5}
+                              shape="star"
+                              labels={['1 - Slabă', '2 - Acceptabilă', '3 - Bună', '4 - Foarte bună', '5 - Excelentă']}
+                              activeColor="#FFB703"
+                              idleColor="#52525b"
+                              tipColor="#1e293b"
+                              tipTextColor="#f8fafc"
+                              size={19}
+                              gap={3}
+                              lift={3}
+                              magnify={1.15}
+                              riseDuration={180}
+                              popScale={1.3}
+                              showTip={false}
+                              allowClear
+                              onChange={handleRateBook}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
 
                     <div className="book-detail-actions-row">
                       {bookQrCodeDataUrl ? (
@@ -6144,44 +6174,6 @@ function App() {
                       ) : null}
                     </div>
                   )}
-                </div>
-
-                {/* Row 2 across both columns: Evaluare (rating section) */}
-                <div
-                  className="book-detail-rating-section"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onPointerUp={(event) => event.stopPropagation()}
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <div className="book-detail-rating-inline">
-                    <span className="book-detail-rating-text">
-                      {currentBookRating > 0
-                        ? `Evaluat la: ${currentBookRating}/5`
-                        : 'Evaluarea ta:'}
-                    </span>
-                    <div className="book-detail-rating-stars">
-                      <PeekRating
-                        value={currentBookRating}
-                        defaultValue={currentBookRating || 0}
-                        count={5}
-                        shape="star"
-                        labels={['1 - Slabă', '2 - Acceptabilă', '3 - Bună', '4 - Foarte bună', '5 - Excelentă']}
-                        activeColor="#FFB703"
-                        idleColor="#52525b"
-                        tipColor="#1e293b"
-                        tipTextColor="#f8fafc"
-                        size={19}
-                        gap={3}
-                        lift={3}
-                        magnify={1.15}
-                        riseDuration={180}
-                        popScale={1.3}
-                        showTip={false}
-                        allowClear
-                        onChange={handleRateBook}
-                      />
-                    </div>
-                  </div>
                 </div>
 
                 <div className="book-detail-body">
@@ -6790,9 +6782,9 @@ function App() {
                     onChange={(val) => setActiveAuthorFilter(val)}
                     ariaLabel="Selectează autorul"
                     showTags
-                    accentColor="#c4b5fd"
+                    accentColor="var(--accent-200)"
                     surfaceColor="rgba(15, 23, 42, 0.85)"
-                    highlightColor="rgba(139, 92, 246, 0.35)"
+                    highlightColor="rgba(var(--accent-500-rgb), 0.35)"
                     textColor="#f8fafc"
                     size="md"
                     align="left"
@@ -6809,9 +6801,9 @@ function App() {
                     value={activeBookSort}
                     onChange={(val) => setActiveBookSort(val)}
                     ariaLabel="Sortează cărțile"
-                    accentColor="#c4b5fd"
+                    accentColor="var(--accent-200)"
                     surfaceColor="rgba(15, 23, 42, 0.85)"
-                    highlightColor="rgba(139, 92, 246, 0.35)"
+                    highlightColor="rgba(var(--accent-500-rgb), 0.35)"
                     textColor="#f8fafc"
                     size="md"
                     align="left"
