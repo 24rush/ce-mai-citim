@@ -150,13 +150,13 @@ export async function generateBookStoryBlob({
   const startY = Math.max(96, Math.round((STORY_HEIGHT - totalHeight) / 2))
   const brandY = Math.max(76, startY - 54)
 
-  // Top "Ce mai citim" brand heading packed above the cover
+  // Top "Ce mai citesc" brand heading packed above the cover
   ctx.save()
   ctx.font = `800 68px ${APP_FONT_FAMILY}`
   ctx.fillStyle = '#f8fafc'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
-  ctx.fillText('Ce mai citim', STORY_WIDTH / 2, brandY)
+  ctx.fillText('Ce mai citesc', STORY_WIDTH / 2, brandY)
   const accentRgb =
     (typeof document !== 'undefined' &&
       getComputedStyle(document.documentElement).getPropertyValue('--accent-300-rgb').trim()) ||

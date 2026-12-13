@@ -5226,10 +5226,10 @@ function App() {
       return
     }
 
-    const shareTitle = displayNameInput ? `Librăria lui ${displayNameInput}` : 'Ce mai citim'
+    const shareTitle = displayNameInput ? `Librăria lui ${displayNameInput}` : 'Ce mai citesc'
     const shareText = displayNameInput
-      ? `Vezi cărțile citite de ${displayNameInput} pe Ce mai citim!`
-      : 'Vezi librăria pe Ce mai citim!'
+      ? `Vezi cărțile citite de ${displayNameInput} pe Ce mai citesc!`
+      : 'Vezi librăria pe Ce mai citesc!'
 
     try {
       if (navigator.share) {
@@ -5609,11 +5609,11 @@ function App() {
               </h1>
             ) : !isCheckingAuth && !isVisitingOtherUser && isUserLoggedIn && loggedInUserName ? (
               <h1 className="text-4xl font-black tracking-[-0.04em] text-slate-50 md:text-6xl">
-                Ce mai citim
+                Ce mai citesc
               </h1>
             ) : (
               <h1 className="text-4xl font-black tracking-[-0.04em] text-slate-50 md:text-6xl">
-                Ce mai citim
+                Ce mai citesc
               </h1>
             )}
           </div>
@@ -5980,1732 +5980,1588 @@ function App() {
                       </div>
                     ) : null}
 
-                    <div className="book-detail-actions-row">
-                      {bookQrCodeDataUrl ? (
-                        <button
-                          type="button"
-                          className="book-detail-action-button"
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setShowBookQrModal(true)
-                          }}
-                          aria-label="Afișează codul QR"
-                          title="Cod QR"
-                        >
-                          <QrCode size={18} />
-                        </button>
-                      ) : null}
-                      {(savedShelf ? targetShelf === 'read' : String(selectedBook?.shelf || '').toLowerCase() === 'read') ? (
-                        <button
-                          type="button"
-                          className="book-detail-action-button"
-                          disabled={isSharingStory}
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            handleShareBookToInstagramStory(selectedBook)
-                          }}
-                          aria-label="Distribuie pe Instagram Story"
-                          title="Distribuie pe Instagram Story"
-                        >
-                          {isSharingStory ? (
-                            <Loader2 size={18} className="spin-icon" />
-                          ) : (
-                            <svg
-                              width="18"
-                              height="18"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.9"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden="true"
+                        <div className="book-detail-actions-row">
+                          {bookQrCodeDataUrl ? (
+                            <button
+                              type="button"
+                              className="book-detail-action-button"
+                              onPointerDown={(event) => event.stopPropagation()}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setShowBookQrModal(true)
+                              }}
+                              aria-label="Afișează codul QR"
+                              title="Cod QR"
                             >
-                              <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                              <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                              <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                            </svg>
-                          )}
+                              <QrCode size={18} />
+                            </button>
+                          ) : null}
+                          {(savedShelf ? targetShelf === 'read' : String(selectedBook?.shelf || '').toLowerCase() === 'read') ? (
+                            <button
+                              type="button"
+                              className="book-detail-action-button"
+                              disabled={isSharingStory}
+                              onPointerDown={(event) => event.stopPropagation()}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                handleShareBookToInstagramStory(selectedBook)
+                              }}
+                              aria-label="Distribuie pe Instagram Story"
+                              title="Distribuie pe Instagram Story"
+                            >
+                              {isSharingStory ? (
+                                <Loader2 size={18} className="spin-icon" />
+                              ) : (
+                                <svg
+                                  width="18"
+                                  height="18"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.9"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                                </svg>
+                              )}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="book-detail-action-button"
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              shareBookLink(selectedBook)
+                            }}
+                            aria-label={copiedUrl ? 'Link copiat!' : `Distribuie ${selectedBook.title}`}
+                            title={copiedUrl ? 'Link copiat!' : 'Distribuie'}
+                          >
+                            {copiedUrl ? <Check size={18} /> : <Share2 size={18} />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Row 1 across both columns: Shelf action */}
+                    <div className="book-detail-shelf-action" ref={shelfDropdownRef}>
+                      {!supabaseUser ? (
+                        <button
+                          type="button"
+                          className="book-shelf-login-prompt-btn"
+                          onClick={() => {
+                            closeBookDetails()
+                            setShowProfileModal(true)
+                          }}
+                        >
+                          <Bookmark size={15} />
+                          <span>Login to save</span>
                         </button>
+                      ) : (
+                        <div className="book-detail-shelf-action-row">
+                          <div className="book-shelf-dropdown-wrapper">
+                            <button
+                              type="button"
+                              className={`book-shelf-select-btn ${savedShelf ? 'saved' : ''} ${shelfDropdownOpen ? 'open' : ''}`}
+                              disabled={isSavingShelf}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setShelfDropdownOpen((prev) => !prev)
+                              }}
+                              aria-haspopup="listbox"
+                              aria-expanded={shelfDropdownOpen}
+                              title={savedShelf ? `Raft curent: ${getShelfLabel(targetShelf)}. Deschide pentru a schimba raftul` : 'Alege raftul'}
+                            >
+                              <span className="book-shelf-btn-content">
+                                {savedShelf ? <Check size={16} /> : <Bookmark size={16} />}
+                                <span>
+                                  {isSavingShelf
+                                    ? 'Se salvează...'
+                                    : (savedShelf ? getShelfLabel(targetShelf) : 'Alege raftul')}
+                                </span>
+                              </span>
+                              <ChevronDown size={16} className={`chevron-icon ${shelfDropdownOpen ? 'open' : ''}`} />
+                            </button>
+
+                            {shelfDropdownOpen && (
+                              <div className="book-shelf-options-menu" onClick={(e) => e.stopPropagation()}>
+                                {SHELF_OPTIONS.map((shelf) => (
+                                  <button
+                                    key={shelf.id}
+                                    type="button"
+                                    className={`book-shelf-option-item ${targetShelf === shelf.id && savedShelf ? 'active' : ''}`}
+                                    onClick={() => {
+                                      setShelfDropdownOpen(false)
+                                      if (!savedShelf || targetShelf !== shelf.id) {
+                                        setTargetShelf(shelf.id)
+                                        handleSaveBookToShelf(shelf.id)
+                                      }
+                                    }}
+                                  >
+                                    <span>{shelf.label}</span>
+                                    {targetShelf === shelf.id && savedShelf && <Check size={14} />}
+                                  </button>
+                                ))}
+                                {savedShelf && (
+                                  <>
+                                    <div className="book-shelf-menu-divider" />
+                                    <button
+                                      type="button"
+                                      className="book-shelf-option-item book-shelf-option-remove"
+                                      onClick={() => {
+                                        setShelfDropdownOpen(false)
+                                        handleRemoveBookFromShelf()
+                                      }}
+                                    >
+                                      <Trash2 size={14} />
+                                      <span>Elimină de pe raft</span>
+                                    </button>
+                                  </>
+                                )}
+                                {userCollectionSummaries.length > 0 && (
+                                  <>
+                                    <div className="book-shelf-menu-divider" />
+                                    <div className="book-shelf-menu-section-title">Colecții</div>
+                                    {userCollectionSummaries.map((col) => {
+                                      const colId = String(col.id)
+                                      const inCol = selectedBookCollectionIds.has(colId)
+                                      const isBusy = collectionActionInProgressId === colId
+                                      return (
+                                        <button
+                                          key={col.id}
+                                          type="button"
+                                          className={`book-shelf-option-item book-shelf-option-collection ${inCol ? 'active' : ''}`}
+                                          disabled={isBusy}
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            handleToggleBookInCollection(col)
+                                          }}
+                                          title={inCol ? `Elimină din colecția „${col.title}”` : `Adaugă în colecția „${col.title}”`}
+                                        >
+                                          <span className="book-shelf-option-col-label">
+                                            <Library size={13} className="book-shelf-option-col-icon" />
+                                            <span className="book-shelf-option-col-name">{col.title}</span>
+                                          </span>
+                                          {inCol ? (
+                                            <Check size={14} className="book-shelf-option-check" />
+                                          ) : isBusy ? (
+                                            <Loader2 size={13} className="spin" />
+                                          ) : null}
+                                        </button>
+                                      )
+                                    })}
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {isOwnCollectionModal ? (
+                            <button
+                              type="button"
+                              className="book-collection-remove-btn"
+                              disabled={isRemovingFromCollection}
+                              onClick={handleRemoveBookFromActiveCollection}
+                              title={`Elimină din colecția „${activeModalCollection.title}”`}
+                              aria-label={`Elimină din colecția „${activeModalCollection.title}”`}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="book-detail-body">
+                      <h2>{selectedBook.title}</h2>
+                      <p className="book-detail-author">{selectedBook.author}</p>
+
+                      {selectedBook.description ? (
+                        <p className="book-detail-description-text">{selectedBook.description}</p>
+                      ) : isDescriptionLoading ? (
+                        <div className="book-detail-description-skeleton" aria-hidden="true">
+                          <div className="skeleton-line" />
+                          <div className="skeleton-line" />
+                          <div className="skeleton-line short" />
+                        </div>
                       ) : null}
-                      <button
-                        type="button"
-                        className="book-detail-action-button"
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          shareBookLink(selectedBook)
-                        }}
-                        aria-label={copiedUrl ? 'Link copiat!' : `Distribuie ${selectedBook.title}`}
-                        title={copiedUrl ? 'Link copiat!' : 'Distribuie'}
-                      >
-                        {copiedUrl ? <Check size={18} /> : <Share2 size={18} />}
-                      </button>
+
+                      {loggedInUserBook?.myReview ? (
+                        <div className="book-detail-review-card">
+                          <span className="book-detail-label">Recenzia ta</span>
+                          <p className="book-detail-review-text">{loggedInUserBook.myReview}</p>
+                        </div>
+                      ) : selectedBook.review ? (
+                        <div className="book-detail-review-card">
+                          <span className="book-detail-label">Recenzie</span>
+                          <p className="book-detail-review-text">{selectedBook.review}</p>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </div>
+              </div>,
+              document.body,
+              ) : null
+        }
 
-                {/* Row 1 across both columns: Shelf action */}
-                <div className="book-detail-shelf-action" ref={shelfDropdownRef}>
-                  {!supabaseUser ? (
-                    <button
-                      type="button"
-                      className="book-shelf-login-prompt-btn"
-                      onClick={() => {
-                        closeBookDetails()
-                        setShowProfileModal(true)
-                      }}
-                    >
-                      <Bookmark size={15} />
-                      <span>Login to save</span>
-                    </button>
-                  ) : (
-                    <div className="book-detail-shelf-action-row">
-                      <div className="book-shelf-dropdown-wrapper">
+              {
+                showProfileModal ? (
+                  <div
+                    className="profile-modal-backdrop"
+                    onPointerDown={(event) => {
+                      profileModalBackdropPointerDownRef.current = event.target === event.currentTarget
+                    }}
+                    onClick={(event) => {
+                      if (profileModalBackdropPointerDownRef.current && event.target === event.currentTarget) {
+                        setShowProfileModal(false)
+                      }
+                      profileModalBackdropPointerDownRef.current = false
+                    }}
+                  >
+                    <div className="profile-modal" onClick={(event) => event.stopPropagation()}>
+                      <div className="profile-modal-header">
+                        {supabaseUser ? (
+                          <div className="profile-modal-user-header">
+                            <div className="profile-user-badge">
+                              {profileUserHeaderName ? (
+                                <span className="profile-user-name">{profileUserHeaderName}</span>
+                              ) : null}
+                              <span className="profile-user-email">{supabaseUser.email}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="profile-modal-header-spacer" />
+                        )}
                         <button
                           type="button"
-                          className={`book-shelf-select-btn ${savedShelf ? 'saved' : ''} ${shelfDropdownOpen ? 'open' : ''}`}
-                          disabled={isSavingShelf}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setShelfDropdownOpen((prev) => !prev)
-                          }}
-                          aria-haspopup="listbox"
-                          aria-expanded={shelfDropdownOpen}
-                          title={savedShelf ? `Raft curent: ${getShelfLabel(targetShelf)}. Deschide pentru a schimba raftul` : 'Alege raftul'}
+                          className="modal-close-btn"
+                          onClick={() => setShowProfileModal(false)}
+                          aria-label="Închide profilul"
+                          title="Închide"
                         >
-                          <span className="book-shelf-btn-content">
-                            {savedShelf ? <Check size={16} /> : <Bookmark size={16} />}
-                            <span>
-                              {isSavingShelf
-                                ? 'Se salvează...'
-                                : (savedShelf ? getShelfLabel(targetShelf) : 'Alege raftul')}
-                            </span>
-                          </span>
-                          <ChevronDown size={16} className={`chevron-icon ${shelfDropdownOpen ? 'open' : ''}`} />
+                          <X size={18} />
                         </button>
+                      </div>
 
-                        {shelfDropdownOpen && (
-                          <div className="book-shelf-options-menu" onClick={(e) => e.stopPropagation()}>
-                            {SHELF_OPTIONS.map((shelf) => (
-                              <button
-                                key={shelf.id}
-                                type="button"
-                                className={`book-shelf-option-item ${targetShelf === shelf.id && savedShelf ? 'active' : ''}`}
-                                onClick={() => {
-                                  setShelfDropdownOpen(false)
-                                  if (!savedShelf || targetShelf !== shelf.id) {
-                                    setTargetShelf(shelf.id)
-                                    handleSaveBookToShelf(shelf.id)
-                                  }
-                                }}
-                              >
-                                <span>{shelf.label}</span>
-                                {targetShelf === shelf.id && savedShelf && <Check size={14} />}
-                              </button>
-                            ))}
-                            {savedShelf && (
-                              <>
-                                <div className="book-shelf-menu-divider" />
+                      {!supabaseUser ? (
+                        <AuthModalView
+                          onSuccess={(user) => {
+                            setShowProfileModal(false)
+                            if (user) {
+                              setSupabaseUser(user)
+                              syncUserProfileWithServer(user, { hideModal: true })
+                            }
+                          }}
+                        />
+                      ) : (
+                        <>
+                          <form className="profile-modal-form" onSubmit={handleUploadCsvSubmit}>
+                            <div className="profile-modal-field">
+                              <label htmlFor="profile-display-name-input" className="profile-modal-label">
+                                Numele tău
+                              </label>
+                              <div className="profile-name-input-wrapper">
+                                <input
+                                  ref={nameInputRef}
+                                  id="profile-display-name-input"
+                                  type="text"
+                                  value={displayNameInput}
+                                  onChange={(event) => {
+                                    setDisplayNameInput(event.target.value)
+                                    setUploadError('')
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                      event.preventDefault()
+                                      handleSaveDisplayName()
+                                    }
+                                  }}
+                                  placeholder="ex: Alin"
+                                  className="profile-modal-input profile-modal-input-with-action"
+                                />
                                 <button
                                   type="button"
-                                  className="book-shelf-option-item book-shelf-option-remove"
-                                  onClick={() => {
-                                    setShelfDropdownOpen(false)
-                                    handleRemoveBookFromShelf()
-                                  }}
+                                  className={`profile-name-save-icon-btn ${savedName ? 'saved' : ''}`}
+                                  onClick={handleSaveDisplayName}
+                                  disabled={isSavingName || !displayNameInput.trim()}
+                                  aria-label="Salvează numele"
+                                  title={savedName ? 'Salvat!' : 'Salvează numele'}
                                 >
-                                  <Trash2 size={14} />
-                                  <span>Elimină de pe raft</span>
+                                  {savedName ? <Check size={16} /> : <Save size={16} />}
                                 </button>
-                              </>
-                            )}
-                            {userCollectionSummaries.length > 0 && (
-                              <>
-                                <div className="book-shelf-menu-divider" />
-                                <div className="book-shelf-menu-section-title">Colecții</div>
-                                {userCollectionSummaries.map((col) => {
-                                  const colId = String(col.id)
-                                  const inCol = selectedBookCollectionIds.has(colId)
-                                  const isBusy = collectionActionInProgressId === colId
-                                  return (
-                                    <button
-                                      key={col.id}
-                                      type="button"
-                                      className={`book-shelf-option-item book-shelf-option-collection ${inCol ? 'active' : ''}`}
-                                      disabled={isBusy}
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        handleToggleBookInCollection(col)
-                                      }}
-                                      title={inCol ? `Elimină din colecția „${col.title}”` : `Adaugă în colecția „${col.title}”`}
-                                    >
-                                      <span className="book-shelf-option-col-label">
-                                        <Library size={13} className="book-shelf-option-col-icon" />
-                                        <span className="book-shelf-option-col-name">{col.title}</span>
-                                      </span>
-                                      {inCol ? (
-                                        <Check size={14} className="book-shelf-option-check" />
-                                      ) : isBusy ? (
-                                        <Loader2 size={13} className="spin" />
-                                      ) : null}
-                                    </button>
-                                  )
-                                })}
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {isOwnCollectionModal ? (
-                        <button
-                          type="button"
-                          className="book-collection-remove-btn"
-                          disabled={isRemovingFromCollection}
-                          onClick={handleRemoveBookFromActiveCollection}
-                          title={`Elimină din colecția „${activeModalCollection.title}”`}
-                          aria-label={`Elimină din colecția „${activeModalCollection.title}”`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-
-                <div className="book-detail-body">
-                  <h2>{selectedBook.title}</h2>
-                  <p className="book-detail-author">{selectedBook.author}</p>
-
-                  {selectedBook.description ? (
-                    <p className="book-detail-description-text">{selectedBook.description}</p>
-                  ) : isDescriptionLoading ? (
-                    <div className="book-detail-description-skeleton" aria-hidden="true">
-                      <div className="skeleton-line" />
-                      <div className="skeleton-line" />
-                      <div className="skeleton-line short" />
-                    </div>
-                  ) : null}
-
-                  {loggedInUserBook?.myReview ? (
-                    <div className="book-detail-review-card">
-                      <span className="book-detail-label">Recenzia ta</span>
-                      <p className="book-detail-review-text">{loggedInUserBook.myReview}</p>
-                    </div>
-                  ) : selectedBook.review ? (
-                    <div className="book-detail-review-card">
-                      <span className="book-detail-label">Recenzie</span>
-                      <p className="book-detail-review-text">{selectedBook.review}</p>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        ) : null
-        }
-
-        {
-          showProfileModal ? (
-            <div
-              className="profile-modal-backdrop"
-              onPointerDown={(event) => {
-                profileModalBackdropPointerDownRef.current = event.target === event.currentTarget
-              }}
-              onClick={(event) => {
-                if (profileModalBackdropPointerDownRef.current && event.target === event.currentTarget) {
-                  setShowProfileModal(false)
-                }
-                profileModalBackdropPointerDownRef.current = false
-              }}
-            >
-              <div className="profile-modal" onClick={(event) => event.stopPropagation()}>
-                <div className="profile-modal-header">
-                  {supabaseUser ? (
-                    <div className="profile-modal-user-header">
-                      <div className="profile-user-badge">
-                        {profileUserHeaderName ? (
-                          <span className="profile-user-name">{profileUserHeaderName}</span>
-                        ) : null}
-                        <span className="profile-user-email">{supabaseUser.email}</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="profile-modal-header-spacer" />
-                  )}
-                  <button
-                    type="button"
-                    className="modal-close-btn"
-                    onClick={() => setShowProfileModal(false)}
-                    aria-label="Închide profilul"
-                    title="Închide"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {!supabaseUser ? (
-                  <AuthModalView
-                    onSuccess={(user) => {
-                      setShowProfileModal(false)
-                      if (user) {
-                        setSupabaseUser(user)
-                        syncUserProfileWithServer(user, { hideModal: true })
-                      }
-                    }}
-                  />
-                ) : (
-                  <>
-                    <form className="profile-modal-form" onSubmit={handleUploadCsvSubmit}>
-                      <div className="profile-modal-field">
-                        <label htmlFor="profile-display-name-input" className="profile-modal-label">
-                          Numele tău
-                        </label>
-                        <div className="profile-name-input-wrapper">
-                          <input
-                            ref={nameInputRef}
-                            id="profile-display-name-input"
-                            type="text"
-                            value={displayNameInput}
-                            onChange={(event) => {
-                              setDisplayNameInput(event.target.value)
-                              setUploadError('')
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault()
-                                handleSaveDisplayName()
-                              }
-                            }}
-                            placeholder="ex: Alin"
-                            className="profile-modal-input profile-modal-input-with-action"
-                          />
-                          <button
-                            type="button"
-                            className={`profile-name-save-icon-btn ${savedName ? 'saved' : ''}`}
-                            onClick={handleSaveDisplayName}
-                            disabled={isSavingName || !displayNameInput.trim()}
-                            aria-label="Salvează numele"
-                            title={savedName ? 'Salvat!' : 'Salvează numele'}
-                          >
-                            {savedName ? <Check size={16} /> : <Save size={16} />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="profile-modal-field">
-                        <div className="profile-field-header-row">
-                          <label htmlFor="profile-description-input" className="profile-modal-label">
-                            Descriere
-                          </label>
-                          <span className="profile-char-counter">
-                            {descriptionInput.length}/140
-                          </span>
-                        </div>
-                        <div className="profile-name-input-wrapper">
-                          <textarea
-                            id="profile-description-input"
-                            rows={2}
-                            maxLength={140}
-                            value={descriptionInput}
-                            onChange={(event) => {
-                              setDescriptionInput(event.target.value)
-                              setUploadError('')
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                                event.preventDefault()
-                                handleSaveDescription()
-                              }
-                            }}
-                            placeholder="ex: Pasionat de cărți SF și literatură clasică"
-                            className="profile-modal-input profile-modal-textarea-with-action"
-                          />
-                          <button
-                            type="button"
-                            className={`profile-name-save-icon-btn textarea-save-btn ${savedDescription ? 'saved' : ''}`}
-                            onClick={handleSaveDescription}
-                            disabled={isSavingDescription}
-                            aria-label="Salvează descrierea"
-                            title={savedDescription ? 'Salvat!' : 'Salvează descrierea'}
-                          >
-                            {savedDescription ? <Check size={16} /> : <Save size={16} />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="profile-panel profile-csv-panel">
-                        <div className="profile-panel-header">
-                          <span className="profile-panel-title">Librărie Goodreads</span>
-                        </div>
-                        <p className="profile-panel-description">
-                          Exportă fișierul CSV din contul Goodreads (My Books &rarr; Import and export) și încarcă-l aici pentru a sincroniza cărțile, rafturile și recenziile tale.
-                        </p>
-
-                        <div className="profile-csv-center-action">
-                          <input
-                            id="profile-csv-input"
-                            type="file"
-                            accept=".csv,text/csv"
-                            onChange={handleCsvFileChange}
-                            className="profile-file-input-hidden"
-                          />
-                          <label htmlFor="profile-csv-input" className="profile-csv-choose-btn">
-                            <Upload size={16} />
-                            <span>{csvFile ? 'Schimbă fișierul CSV' : 'Selectează fișierul CSV'}</span>
-                          </label>
-
-                          {csvFile ? (
-                            <div className="profile-csv-selected-info">
-                              <FileText size={15} className="profile-csv-file-icon" />
-                              <span className="profile-csv-selected-name" title={csvFile.name}>{csvFile.name}</span>
+                              </div>
                             </div>
-                          ) : null}
 
-                          {csvFile ? (
-                            <button
-                              type="submit"
-                              className="profile-csv-submit-btn"
-                              disabled={isUploadingCsv || !displayNameInput.trim()}
-                              title="Actualizează librăria"
-                            >
-                              {isUploadingCsv ? (
-                                <span className="profile-btn-loading">
-                                  <Loader2 size={16} className="spin-icon" />
-                                  <span>Se încarcă...</span>
+                            <div className="profile-modal-field">
+                              <div className="profile-field-header-row">
+                                <label htmlFor="profile-description-input" className="profile-modal-label">
+                                  Descriere
+                                </label>
+                                <span className="profile-char-counter">
+                                  {descriptionInput.length}/140
                                 </span>
-                              ) : (
-                                <>
-                                  <Check size={16} />
-                                  <span>Încarcă biblioteca</span>
-                                </>
-                              )}
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      {uploadError ? <p className="profile-modal-error">{uploadError}</p> : null}
-                    </form>
-
-                    {generatedProfileUrl ? (
-                      <div className="profile-panel profile-share-panel">
-                        <div className="profile-panel-header">
-                          <span className="profile-panel-title">Distribuie profilul tău</span>
-                        </div>
-
-                        <div className="profile-url-field">
-                          <a
-                            href={generatedProfileUrl}
-                            className="profile-url-text"
-                            onClick={() => setShowProfileModal(false)}
-                            title="Mergi la librăria ta"
-                          >
-                            {generatedProfileUrl}
-                          </a>
-                          <div className="profile-url-btn-group">
-                            <button
-                              type="button"
-                              className={`profile-url-copy-icon-btn ${copiedUrl ? 'copied' : ''}`}
-                              onClick={handleCopyGeneratedUrl}
-                              aria-label="Copiază linkul"
-                              title={copiedUrl ? 'Copiat!' : 'Copiază linkul'}
-                            >
-                              {copiedUrl ? <Check size={16} /> : <Copy size={16} />}
-                            </button>
-                            <button
-                              type="button"
-                              className={`profile-url-share-icon-btn ${sharedUrl ? 'shared' : ''}`}
-                              onClick={handleShareGeneratedUrl}
-                              aria-label="Distribuie linkul"
-                              title={sharedUrl ? 'Distribuit!' : 'Distribuie linkul'}
-                            >
-                              {sharedUrl ? <Check size={16} /> : <Share2 size={16} />}
-                            </button>
-                          </div>
-                        </div>
-
-                        {qrCodeDataUrl ? (
-                          <div className="profile-qr-section">
-                            <div className="profile-qr-wrapper">
-                              <img src={qrCodeDataUrl} alt="Cod QR pentru linkul profilului tău" className="profile-qr-image" />
-                            </div>
-                            <p className="profile-qr-caption">
-                              Scanează codul QR pentru a deschide direct biblioteca ta publică de cărți.
-                            </p>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    {isAdminUser ? (
-                      <button
-                        type="button"
-                        className="profile-modal-logout-btn-bottom"
-                        style={{
-                          marginBottom: 8,
-                          color: '#a7f3d0',
-                          borderColor: 'rgba(16, 185, 129, 0.3)',
-                          background: 'rgba(16, 185, 129, 0.08)',
-                        }}
-                        onClick={handleOpenAdminPage}
-                        title="Deschide panoul de administrare"
-                      >
-                        <Shield size={16} />
-                        <span>Administrare utilizatori</span>
-                      </button>
-                    ) : null}
-
-                    <button
-                      type="button"
-                      className="profile-modal-logout-btn-bottom"
-                      onClick={handleSignOut}
-                      title="Deconectare din cont"
-                    >
-                      <LogOut size={16} />
-                      <span>Deconectare</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ) : null
-        }
-
-        {error ? <div className="status-banner">{error}</div> : null}
-
-        {isExploreMode ? (() => {
-          const ownCookieId = cookieUserId || getUserIdFromCookie()
-          const isOwnLibraryPending = Boolean(isUserLoggedIn && ownCookieId && !hasLoadedOwnLibrary)
-          return (
-            <section className="collections-section" aria-label="Descoperă noutăți și colecții">
-              {(isLoadingFeed && feedItems.length === 0) || isOwnLibraryPending ? (
-                <div className="feed-container" aria-live="polite" aria-label="Se încarcă noutățile">
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <div key={`feed-skeleton-${i}`} className="feed-event-card" style={{ opacity: 0.7 }}>
-                      <div className="feed-event-header">
-                        <div className="loading-text short" style={{ width: 120, height: 22, borderRadius: 9999 }} />
-                        <div className="loading-text short" style={{ width: 60, height: 16 }} />
-                      </div>
-                      <div className="feed-single-book-card">
-                        <div className="loading-cover" style={{ width: 110, height: 165, borderRadius: 8 }} />
-                        <div className="feed-single-book-info" style={{ gap: 8, width: '100%' }}>
-                          <div className="loading-text" style={{ width: '80%', height: 20 }} />
-                          <div className="loading-text short" style={{ width: '50%', height: 16 }} />
-                          <div className="loading-text short" style={{ width: 130, height: 32, borderRadius: 9999, marginTop: 12 }} />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <div className="feed-shuffle-banner-wrap">
-                    <div className="feed-shuffle-banner">
-                      <div className="feed-shuffle-banner-left">
-                        <div className="feed-shuffle-cards-icon" aria-hidden="true">
-                          <span className="feed-shuffle-card-back is-left" />
-                          <span className="feed-shuffle-card-back is-right" />
-                          <span className="feed-shuffle-card-front">
-                            <Shuffle size={15} strokeWidth={2.4} />
-                          </span>
-                        </div>
-                        <div className="feed-shuffle-text">
-                          <h2 className="feed-shuffle-title">Nu știi ce să citești?</h2>
-                          <p className="feed-shuffle-subtitle">Extrage o recomandare</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="feed-shuffle-btn"
-                        onClick={handleOpenShuffleModal}
-                      >
-                        <span>Amestecă</span>
-                        <ArrowRight size={15} strokeWidth={2.5} />
-                      </button>
-                    </div>
-                  </div>
-                  {feedItems.length === 0 ? (
-                    <div className="feed-empty-state">
-                      <Sparkles size={36} className="feed-empty-icon" />
-                      <h2>Nu există activitate recentă</h2>
-                      <p>Cărțile adăugate pe rafturi sau în colecții vor apărea aici.</p>
-                    </div>
-                  ) : (
-                    <div className="feed-container">
-                      {feedItems.map((event, eventIndex) => {
-                        const isMultiBook = Array.isArray(event.books) && event.books.length > 1
-
-                        if (isMultiBook) {
-                          return (
-                            <article key={event.id} className="feed-event-card">
-                              {event.eventType === 'collection_updated' && event.collection ? (
-                                renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
-                              ) : (
-                                renderStandardFeedHeader(event, handleVisitUserProfile, feedFavoriteContext)
-                              )}
-
-                              {event.collection?.description && (
-                                <p className="feed-collection-description">{event.collection.description}</p>
-                              )}
-
-                              <div className="feed-multi-books">
-                                <FeedBooksCarousel>
-                                  {event.books.map((b, bIdx) => {
-                                    const savedShelfLabel = getFeedBookSavedShelfLabel(b)
-                                    const isSaved = Boolean(savedShelfLabel)
-                                    const isAdding = quickAddingBookId === String(b.bookId || b.id)
-                                    return (
-                                      <div key={`${event.id}-${b.bookId || b.id || bIdx}`} className="feed-carousel-card">
-                                        <BookCoverCard
-                                          book={b}
-                                          isPriority={eventIndex < 2 && bIdx < 3}
-                                          onClick={() => handleOpenFeedBook(b, event)}
-                                        />
-                                        <button
-                                          type="button"
-                                          className="feed-carousel-book-title"
-                                          onClick={() => handleOpenFeedBook(b, event)}
-                                          title={b.title}
-                                        >
-                                          {b.title}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
-                                          disabled={isSaved || isAdding}
-                                          onClick={(e) => handleQuickAddFeedBook(b, e)}
-                                          title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
-                                        >
-                                          {isAdding ? (
-                                            <Loader2 size={11} className="animate-spin" />
-                                          ) : isSaved ? (
-                                            <Check size={11} strokeWidth={2.5} />
-                                          ) : (
-                                            <Plus size={11} strokeWidth={2.5} />
-                                          )}
-                                          <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
-                                        </button>
-                                      </div>
-                                    )
-                                  })}
-                                </FeedBooksCarousel>
                               </div>
-                            </article>
-                          )
-                        }
-
-                        const singleBook = (event.books && event.books[0]) || event.book
-                        if (!singleBook) return null
-
-                        const savedShelfLabel = getFeedBookSavedShelfLabel(singleBook)
-                        const isSaved = Boolean(savedShelfLabel)
-                        const isAdding = quickAddingBookId === String(singleBook.bookId || singleBook.id)
-
-                        return (
-                          <article key={event.id} className="feed-event-card">
-                            {event.eventType === 'collection_updated' && event.collection ? (
-                              renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
-                            ) : (
-                              renderStandardFeedHeader(event, handleVisitUserProfile, feedFavoriteContext)
-                            )}
-
-                            {event.collection?.description && (
-                              <p className="feed-collection-description">{event.collection.description}</p>
-                            )}
-
-                            <div className="feed-single-book-card">
-                              <div className="feed-single-book-cover">
-                                <BookCoverCard
-                                  book={singleBook}
-                                  isPriority={eventIndex < 4}
-                                  onClick={() => handleOpenFeedBook(singleBook, event)}
+                              <div className="profile-name-input-wrapper">
+                                <textarea
+                                  id="profile-description-input"
+                                  rows={2}
+                                  maxLength={140}
+                                  value={descriptionInput}
+                                  onChange={(event) => {
+                                    setDescriptionInput(event.target.value)
+                                    setUploadError('')
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                                      event.preventDefault()
+                                      handleSaveDescription()
+                                    }
+                                  }}
+                                  placeholder="ex: Pasionat de cărți SF și literatură clasică"
+                                  className="profile-modal-input profile-modal-textarea-with-action"
                                 />
-                              </div>
-
-                              <div className="feed-single-book-info">
-                                <h3
-                                  className="feed-book-title"
-                                  onClick={() => handleOpenFeedBook(singleBook, event)}
-                                  title={singleBook.title}
+                                <button
+                                  type="button"
+                                  className={`profile-name-save-icon-btn textarea-save-btn ${savedDescription ? 'saved' : ''}`}
+                                  onClick={handleSaveDescription}
+                                  disabled={isSavingDescription}
+                                  aria-label="Salvează descrierea"
+                                  title={savedDescription ? 'Salvat!' : 'Salvează descrierea'}
                                 >
-                                  {singleBook.title || 'Fără titlu'}
-                                </h3>
-                                {singleBook.author && (
-                                  <p className="feed-book-author">{singleBook.author}</p>
-                                )}
+                                  {savedDescription ? <Check size={16} /> : <Save size={16} />}
+                                </button>
+                              </div>
+                            </div>
 
-                                {event.eventType === 'book_rated' && event.metadata?.rating && (
-                                  <div className="feed-book-rating" title={`Rating: ${event.metadata.rating} stele`}>
-                                    {Array.from({ length: 5 }).map((_, i) => (
-                                      <Star
-                                        key={i}
-                                        size={15}
-                                        className={i < Number(event.metadata.rating) ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}
-                                      />
-                                    ))}
+                            <div className="profile-panel profile-csv-panel">
+                              <div className="profile-panel-header">
+                                <span className="profile-panel-title">Librărie Goodreads</span>
+                              </div>
+                              <p className="profile-panel-description">
+                                Exportă fișierul CSV din contul Goodreads (My Books &rarr; Import and export) și încarcă-l aici pentru a sincroniza cărțile, rafturile și recenziile tale.
+                              </p>
+
+                              <div className="profile-csv-center-action">
+                                <input
+                                  id="profile-csv-input"
+                                  type="file"
+                                  accept=".csv,text/csv"
+                                  onChange={handleCsvFileChange}
+                                  className="profile-file-input-hidden"
+                                />
+                                <label htmlFor="profile-csv-input" className="profile-csv-choose-btn">
+                                  <Upload size={16} />
+                                  <span>{csvFile ? 'Schimbă fișierul CSV' : 'Selectează fișierul CSV'}</span>
+                                </label>
+
+                                {csvFile ? (
+                                  <div className="profile-csv-selected-info">
+                                    <FileText size={15} className="profile-csv-file-icon" />
+                                    <span className="profile-csv-selected-name" title={csvFile.name}>{csvFile.name}</span>
                                   </div>
-                                )}
+                                ) : null}
 
-                                {singleBook.description && (
-                                  <p className="feed-book-description">{singleBook.description}</p>
-                                )}
-
-                                <div className="feed-single-book-actions">
+                                {csvFile ? (
                                   <button
-                                    type="button"
-                                    className={`feed-quick-add-btn ${isSaved ? 'is-saved' : ''}`}
-                                    disabled={isSaved || isAdding}
-                                    onClick={(e) => handleQuickAddFeedBook(singleBook, e)}
-                                    title={isSaved ? 'Cartea este deja pe raftul tău' : 'Adaugă pe raftul De citit'}
+                                    type="submit"
+                                    className="profile-csv-submit-btn"
+                                    disabled={isUploadingCsv || !displayNameInput.trim()}
+                                    title="Actualizează librăria"
                                   >
-                                    {isAdding ? (
-                                      <>
-                                        <Loader2 size={14} className="animate-spin" />
-                                        <span>Se adaugă...</span>
-                                      </>
-                                    ) : isSaved ? (
-                                      <>
-                                        <Check size={14} strokeWidth={2.5} />
-                                        <span>{savedShelfLabel}</span>
-                                      </>
+                                    {isUploadingCsv ? (
+                                      <span className="profile-btn-loading">
+                                        <Loader2 size={16} className="spin-icon" />
+                                        <span>Se încarcă...</span>
+                                      </span>
                                     ) : (
                                       <>
-                                        <Plus size={14} strokeWidth={2.5} />
-                                        <span>Vreau să citesc</span>
+                                        <Check size={16} />
+                                        <span>Încarcă biblioteca</span>
                                       </>
                                     )}
                                   </button>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            {uploadError ? <p className="profile-modal-error">{uploadError}</p> : null}
+                          </form>
+
+                          {generatedProfileUrl ? (
+                            <div className="profile-panel profile-share-panel">
+                              <div className="profile-panel-header">
+                                <span className="profile-panel-title">Distribuie profilul tău</span>
+                              </div>
+
+                              <div className="profile-url-field">
+                                <a
+                                  href={generatedProfileUrl}
+                                  className="profile-url-text"
+                                  onClick={() => setShowProfileModal(false)}
+                                  title="Mergi la librăria ta"
+                                >
+                                  {generatedProfileUrl}
+                                </a>
+                                <div className="profile-url-btn-group">
+                                  <button
+                                    type="button"
+                                    className={`profile-url-copy-icon-btn ${copiedUrl ? 'copied' : ''}`}
+                                    onClick={handleCopyGeneratedUrl}
+                                    aria-label="Copiază linkul"
+                                    title={copiedUrl ? 'Copiat!' : 'Copiază linkul'}
+                                  >
+                                    {copiedUrl ? <Check size={16} /> : <Copy size={16} />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`profile-url-share-icon-btn ${sharedUrl ? 'shared' : ''}`}
+                                    onClick={handleShareGeneratedUrl}
+                                    aria-label="Distribuie linkul"
+                                    title={sharedUrl ? 'Distribuit!' : 'Distribuie linkul'}
+                                  >
+                                    {sharedUrl ? <Check size={16} /> : <Share2 size={16} />}
+                                  </button>
                                 </div>
                               </div>
+
+                              {qrCodeDataUrl ? (
+                                <div className="profile-qr-section">
+                                  <div className="profile-qr-wrapper">
+                                    <img src={qrCodeDataUrl} alt="Cod QR pentru linkul profilului tău" className="profile-qr-image" />
+                                  </div>
+                                  <p className="profile-qr-caption">
+                                    Scanează codul QR pentru a deschide direct biblioteca ta publică de cărți.
+                                  </p>
+                                </div>
+                              ) : null}
                             </div>
-                          </article>
-                        )
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
-          )
-        })() : activeShelf === 'collections' ? (
-          <section className="collections-section" aria-label="Colecții">
-            {isLoadingCollections ? (
-              <div className="books-carousel loading-carousel" aria-live="polite" aria-label="Loading collections">
-                {Array.from({ length: 4 }).map((_, index) => (
-                  <div key={`loading-col-${index}`} className="book-card loading-card">
-                    <div className="loading-cover" />
-                    <div className="loading-text" />
-                    <div className="loading-text short" />
-                  </div>
-                ))}
-              </div>
-            ) : filteredUserCollections.length === 0 ? (
-              <div className="collections-empty-state">
-                <Library size={32} className="collections-empty-icon" />
-                <h2>
-                  {activeCollectionFilter === 'saved' && isOwnProfile
-                    ? 'Nu ai salvat încă nicio colecție.'
-                    : userCollections.length > 0 && activeCollectionFilter === 'private'
-                      ? 'Nu există nicio colecție privată.'
-                      : userCollections.length > 0 && activeCollectionFilter === 'public'
-                        ? 'Nu există nicio colecție publică.'
-                        : isOwnProfile
-                          ? 'Nu ai creat încă nicio colecție.'
-                          : 'Acest utilizator nu are încă nicio colecție.'}
-                </h2>
-                {isOwnProfile && !showNewCollectionInput ? (
-                  <button
-                    type="button"
-                    className="collections-new-trigger-btn"
-                    onClick={() => {
-                      setNewCollectionError('')
-                      setShowNewCollectionInput(true)
-                    }}
-                  >
-                    <Plus size={16} />
-                    <span>Creează prima ta colecție</span>
-                  </button>
-                ) : null}
-              </div>
-            ) : (
-              <div className="collections-rows-list">
-                {
-                  filteredUserCollections.map((collection) => {
-                    const activeUser = getActiveCollectionUserId()
-                    const isCollectionOwner = Boolean(
-                      isUserLoggedIn && activeUser && String(collection.userId) === String(activeUser),
-                    )
-                    const isOwnCollectionItem = Boolean(
-                      isUserLoggedIn && favoritesOwnerId && String(collection.userId) === String(favoritesOwnerId),
-                    )
-                    return (
-                      <CollectionRow
-                        key={collection.id}
-                        collection={collection}
-                        isOwner={isCollectionOwner}
-                        isExplore={false}
-                        showCreator={activeCollectionFilter === 'saved' && isOwnProfile}
-                        onSelectCreator={handleSelectExploreCreator}
-                        onAddBookClick={handleOpenAddBookForCollection}
-                        onDeleteCollection={handleDeleteCollection}
-                        onBookClick={handleOpenCollectionBook}
-                        onEditCollection={handleOpenEditCollection}
-                        isFavorite={favoriteCollectionIds.has(String(collection.id))}
-                        onToggleFavorite={isOwnCollectionItem ? undefined : handleToggleFavoriteCollection}
-                      />
-                    )
-                  })
-                }
-              </div>
-            )}
-          </section>
-        ) : (
-          <>
-            {isLoading || !isShelfReady ? (
-              <div className="book-controls book-controls-placeholder" aria-hidden="true" />
-            ) : totalShelfBooks.length > 0 || bookSearchQuery.trim() ? (
-              <div
-                className="book-controls"
-                aria-label="Book controls"
-                onClick={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <div className="toolbar-group">
-                  <GlideSelect
-                    options={glideAuthorOptions}
-                    value={activeAuthorFilter}
-                    onChange={(val) => setActiveAuthorFilter(val)}
-                    ariaLabel="Selectează autorul"
-                    showTags
-                    accentColor="var(--accent-200)"
-                    surfaceColor="rgba(15, 23, 42, 0.85)"
-                    highlightColor="rgba(var(--accent-500-rgb), 0.35)"
-                    textColor="#f8fafc"
-                    size="md"
-                    align="left"
-                    placement='bottom'
-                    radius={10}
-                    menuWidth={240}
-                    icon={<UserSearch size={13} strokeWidth={2} />}
-                  />
-                </div>
+                          ) : null}
 
-                <div className="toolbar-group">
-                  <GlideSelect
-                    options={glideSortOptions}
-                    value={activeBookSort}
-                    onChange={(val) => setActiveBookSort(val)}
-                    ariaLabel="Sortează cărțile"
-                    accentColor="var(--accent-200)"
-                    surfaceColor="rgba(15, 23, 42, 0.85)"
-                    highlightColor="rgba(var(--accent-500-rgb), 0.35)"
-                    textColor="#f8fafc"
-                    size="md"
-                    align="left"
-                    radius={10}
-                    menuWidth={160}
-                    icon={<ArrowUpDown size={13} strokeWidth={2} />}
-                  />
-                </div>
+                          {isAdminUser ? (
+                            <button
+                              type="button"
+                              className="profile-modal-logout-btn-bottom"
+                              style={{
+                                marginBottom: 8,
+                                color: '#a7f3d0',
+                                borderColor: 'rgba(16, 185, 129, 0.3)',
+                                background: 'rgba(16, 185, 129, 0.08)',
+                              }}
+                              onClick={handleOpenAdminPage}
+                              title="Deschide panoul de administrare"
+                            >
+                              <Shield size={16} />
+                              <span>Administrare utilizatori</span>
+                            </button>
+                          ) : null}
 
-                <div className="toolbar-group">
-                  <ShelfSearchInput
-                    searchQuery={bookSearchQuery}
-                    onSearch={setBookSearchQuery}
-                  />
-                </div>
-              </div>
-            ) : null}
-
-            <section
-              className="carousel-panel"
-              aria-label="Book carousel"
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              onDragStart={(e) => e.preventDefault()}
-            >
-              {shouldShowCarouselNavigation && isShelfReady && !isLoading ? (
-                <button
-                  type="button"
-                  className="nav-button"
-                  onClick={() => scrollBooks(-1)}
-                  aria-label="Scroll books left"
-                >
-                  ←
-                </button>
-              ) : null}
-
-              {isLoading || !isShelfReady ? (
-                <div className="books-carousel loading-carousel" aria-live="polite" aria-label="Loading books">
-                  {Array.from({ length: 5 }).map((_, index) => (
-                    <div key={`loading-${index}`} className="book-card loading-card">
-                      <div className="loading-cover" />
-                      <div className="loading-text" />
-                      <div className="loading-text short" />
-                    </div>
-                  ))}
-                </div>
-              ) : username && visibleBooks.length === 0 ? (
-                <div className="books-carousel empty-carousel" aria-live="polite" aria-label="Empty shelf">
-                  <div className="empty-shelf-state">
-                    <h2>{bookSearchQuery.trim() ? 'Nicio carte găsită pentru căutarea ta.' : 'Nu exista nimic pe acest raft.'}</h2>
-                    {bookSearchQuery.trim() ? (
-                      <button
-                        type="button"
-                        className="empty-shelf-clear-search-btn"
-                        onClick={() => setBookSearchQuery('')}
-                      >
-                        Resetează căutarea
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : (
-                <div className="books-carousel" ref={carouselRef}>
-                  {visibleBooks.slice(0, bookRenderLimit).map((book, index) => {
-
-                    return (
-                      <article key={book.id} className="book-card">
-                        <BookCoverCard
-                          book={book}
-                          isPriority={index < 6}
-                          onClick={(event) => handleBookTap(book, event)}
-                        />
-
-                        <div className="book-meta">
-                          <h2
-                            onClick={(event) => handleBookTap(book, event)}
-                            style={{ cursor: 'pointer' }}
+                          <button
+                            type="button"
+                            className="profile-modal-logout-btn-bottom"
+                            onClick={handleSignOut}
+                            title="Deconectare din cont"
                           >
-                            {book.title}
-                          </h2>
-                          <p>{book.author}</p>
-                          {activeShelf === 'read' ? (
-                            <>
-                              <div className="book-rating" aria-label={`User rating: ${book.rating} out of 5`}>
-                                {renderStars(book.rating)}
-                              </div>
-                            </>
-                          ) : null}
-                          {book.averageRating ? (
-                            <div className="book-average-rating" aria-label={`Average Goodreads rating: ${book.averageRating}`}>
-                              <span style={{ marginRight: '4px' }} aria-hidden="true">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" className="bi bi-people-fill" viewBox="0 0 16 16">
-                                  <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1zM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" />
-                                </svg>
-                              </span>
-                              {book.averageRating.toFixed(2)}
+                            <LogOut size={16} />
+                            <span>Deconectare</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : null
+              }
+
+              {error ? <div className="status-banner">{error}</div> : null}
+
+              {isExploreMode ? (() => {
+                const ownCookieId = cookieUserId || getUserIdFromCookie()
+                const isOwnLibraryPending = Boolean(isUserLoggedIn && ownCookieId && !hasLoadedOwnLibrary)
+                return (
+                  <section className="collections-section" aria-label="Descoperă noutăți și colecții">
+                    {(isLoadingFeed && feedItems.length === 0) || isOwnLibraryPending ? (
+                      <div className="feed-container" aria-live="polite" aria-label="Se încarcă noutățile">
+                        {Array.from({ length: 3 }).map((_, i) => (
+                          <div key={`feed-skeleton-${i}`} className="feed-event-card" style={{ opacity: 0.7 }}>
+                            <div className="feed-event-header">
+                              <div className="loading-text short" style={{ width: 120, height: 22, borderRadius: 9999 }} />
+                              <div className="loading-text short" style={{ width: 60, height: 16 }} />
                             </div>
-                          ) : null}
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
-              )}
-
-              {shouldShowCarouselNavigation ? (
-                <button
-                  type="button"
-                  className="nav-button"
-                  onClick={() => scrollBooks(1)}
-                  aria-label="Scroll books right"
-                >
-                  →
-                </button>
-              ) : null}
-
-            </section>
-          </>
-        )}
-
-        {isVisitingOtherUser && (
-          <button
-            type="button"
-            className="back-url-trigger-round"
-            onClick={handleBackNavigation}
-            aria-label="Înapoi"
-            title="Înapoi"
-          >
-            <ArrowLeft size={18} strokeWidth={2.4} />
-          </button>
-        )}
-
-        {!isCheckingAuth && (
-          supabaseUser ? (
-            <button
-              type="button"
-              className="profile-url-trigger-round"
-              onClick={handleOpenProfileModal}
-              aria-label="Profil și încărcare CSV"
-              title="Profil și încărcare CSV"
-            >
-              <UserRoundPen size={18} strokeWidth={2.2} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="profile-url-trigger"
-              onClick={handleOpenProfileModal}
-            >
-              <WandSparkles size={16} strokeWidth={2} />
-              Creează librăria ta
-            </button>
-          )
-        )}
-
-        {!isCheckingAuth && isUserLoggedIn && !isExploreMode && (
-          <button
-            type="button"
-            className="sticky-add-book-btn"
-            onClick={() => {
-              if (activeShelf === 'collections') {
-                const activeUser = getActiveCollectionUserId()
-                if (activeUser && String(currentUserId) !== String(activeUser)) {
-                  setCurrentUserId(String(activeUser))
-                  window.history.pushState({}, '', `/${activeUser}/collections`)
-                }
-                setNewCollectionError('')
-                setShowNewCollectionInput(true)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-                return
-              }
-              const defaultShelf = SHELF_OPTIONS.some((s) => s.id === activeShelf) ? activeShelf : 'to-read'
-              setTargetShelf(defaultShelf)
-              setTargetCollectionForSearch(null)
-              setIsSearchModalOpen(true)
-              setSearchError('')
-            }}
-            aria-label={
-              activeShelf === 'collections'
-                ? 'Creează o colecție nouă'
-                : `Adaugă o carte în ${getShelfLabel(activeShelf)}`
-            }
-            title={
-              activeShelf === 'collections'
-                ? 'Creează o colecție nouă'
-                : `Adaugă o carte în ${getShelfLabel(activeShelf)}`
-            }
-          >
-            <Plus size={24} strokeWidth={2.4} />
-          </button>
-        )}
-
-        {showNewCollectionInput && (
-          <div
-            className="profile-modal-backdrop"
-            onPointerDown={(e) => {
-              if (e.target === e.currentTarget) {
-                setShowNewCollectionInput(false)
-                setNewCollectionTitle('')
-                setNewCollectionDescription('')
-                setNewCollectionIsPrivate(false)
-                setNewCollectionError('')
-              }
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setShowNewCollectionInput(false)
-                setNewCollectionTitle('')
-                setNewCollectionDescription('')
-                setNewCollectionIsPrivate(false)
-                setNewCollectionError('')
-              }
-            }}
-          >
-            <div
-              className="profile-modal collection-modal"
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="create-collection-modal-title"
-            >
-              <div className="search-modal-header">
-                <h2 id="create-collection-modal-title" className="search-modal-title">
-                  Colecție nouă
-                </h2>
-                <button
-                  type="button"
-                  className="modal-close-btn"
-                  onClick={() => {
-                    setShowNewCollectionInput(false)
-                    setNewCollectionTitle('')
-                    setNewCollectionDescription('')
-                    setNewCollectionIsPrivate(false)
-                    setNewCollectionError('')
-                  }}
-                  aria-label="Închide"
-                  title="Închide"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form className="collections-new-form" onSubmit={handleCreateCollection}>
-                {newCollectionError && (
-                  <div className="collections-modal-error" role="alert">
-                    {newCollectionError}
-                  </div>
-                )}
-
-                <div className="collections-new-fields">
-                  <label className="collections-modal-label">
-                    <span>Titlu colecție</span>
-                    <input
-                      type="text"
-                      className="search-input collections-modal-input"
-                      placeholder="Ex: Top SF, Cărți de vacanță..."
-                      value={newCollectionTitle}
-                      onChange={(e) => {
-                        setNewCollectionTitle(e.target.value)
-                        if (newCollectionError) setNewCollectionError('')
-                      }}
-                      autoFocus
-                      maxLength={80}
-                    />
-                  </label>
-
-                  <label className="collections-modal-label">
-                    <div className="collections-modal-label-row">
-                      <span>Descriere scurtă (opțional)</span>
-                      <span className="collections-new-desc-counter">
-                        {newCollectionDescription.length}/140
-                      </span>
-                    </div>
-                    <textarea
-                      className="search-input collections-modal-textarea"
-                      placeholder="O scurtă descriere a colecției (max 140 caractere)..."
-                      value={newCollectionDescription}
-                      onChange={(e) => {
-                        setNewCollectionDescription(e.target.value.slice(0, 140))
-                        if (newCollectionError) setNewCollectionError('')
-                      }}
-                      maxLength={140}
-                      rows={3}
-                    />
-                  </label>
-                </div>
-
-                <div className="collections-new-footer">
-                  <label className="collections-new-private-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={newCollectionIsPrivate}
-                      onChange={(e) => setNewCollectionIsPrivate(e.target.checked)}
-                    />
-                    <Lock size={15} />
-                    <span>Colecție privată (vizibilă doar pentru tine)</span>
-                  </label>
-
-                  <div className="collections-new-actions">
-                    <button
-                      type="button"
-                      className="collections-new-cancel-btn"
-                      onClick={() => {
-                        setShowNewCollectionInput(false)
-                        setNewCollectionTitle('')
-                        setNewCollectionDescription('')
-                        setNewCollectionIsPrivate(false)
-                        setNewCollectionError('')
-                      }}
-                    >
-                      Anulează
-                    </button>
-                    <button
-                      type="submit"
-                      className="search-submit-btn"
-                      disabled={isCreatingCollection || !newCollectionTitle.trim()}
-                    >
-                      {isCreatingCollection ? (
-                        <>
-                          <Loader2 size={16} className="spin-icon" />
-                          <span>Se creează...</span>
-                        </>
-                      ) : (
-                        'Creează colecția'
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {editingCollection && (
-          <div
-            className="profile-modal-backdrop"
-            onPointerDown={(e) => {
-              if (e.target === e.currentTarget) {
-                handleCloseEditCollection()
-              }
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                handleCloseEditCollection()
-              }
-            }}
-          >
-            <div
-              className="profile-modal collection-modal"
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="edit-collection-modal-title"
-            >
-              <div className="search-modal-header">
-                <h2 id="edit-collection-modal-title" className="search-modal-title">
-                  Editează colecția
-                </h2>
-                <button
-                  type="button"
-                  className="modal-close-btn"
-                  onClick={handleCloseEditCollection}
-                  aria-label="Închide"
-                  title="Închide"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form className="collections-new-form" onSubmit={handleSaveEditCollection}>
-                {editCollectionError && (
-                  <div className="collections-modal-error" role="alert">
-                    {editCollectionError}
-                  </div>
-                )}
-
-                <div className="collections-new-fields">
-                  <label className="collections-modal-label">
-                    <span>Titlu colecție</span>
-                    <input
-                      type="text"
-                      className="search-input collections-modal-input"
-                      placeholder="Ex: Top SF, Cărți de vacanță..."
-                      value={editCollectionTitle}
-                      onChange={(e) => {
-                        setEditCollectionTitle(e.target.value)
-                        if (editCollectionError) setEditCollectionError('')
-                      }}
-                      autoFocus
-                      maxLength={80}
-                    />
-                  </label>
-
-                  <label className="collections-modal-label">
-                    <div className="collections-modal-label-row">
-                      <span>Descriere scurtă (opțional)</span>
-                      <span className="collections-new-desc-counter">
-                        {editCollectionDescription.length}/140
-                      </span>
-                    </div>
-                    <textarea
-                      className="search-input collections-modal-textarea"
-                      placeholder="O scurtă descriere a colecției (max 140 caractere)..."
-                      value={editCollectionDescription}
-                      onChange={(e) => {
-                        setEditCollectionDescription(e.target.value.slice(0, 140))
-                        if (editCollectionError) setEditCollectionError('')
-                      }}
-                      maxLength={140}
-                      rows={3}
-                    />
-                  </label>
-                </div>
-
-                <div className="collections-new-footer">
-                  <label className="collections-new-private-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={editCollectionIsPrivate}
-                      onChange={(e) => setEditCollectionIsPrivate(e.target.checked)}
-                    />
-                    <Lock size={15} />
-                    <span>Colecție privată (vizibilă doar pentru tine)</span>
-                  </label>
-
-                  <div className="collections-new-actions">
-                    <button
-                      type="button"
-                      className="collections-new-cancel-btn"
-                      onClick={handleCloseEditCollection}
-                    >
-                      Anulează
-                    </button>
-                    <button
-                      type="submit"
-                      className="search-submit-btn"
-                      disabled={isSavingEditCollection || !editCollectionTitle.trim()}
-                    >
-                      {isSavingEditCollection ? (
-                        <>
-                          <Loader2 size={16} className="spin-icon" />
-                          <span>Se salvează...</span>
-                        </>
-                      ) : (
-                        'Save'
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {isSearchModalOpen && !selectedBook && (
-          <div
-            className="search-modal-backdrop"
-            onPointerDown={(e) => {
-              if (e.target === e.currentTarget) {
-                setIsSearchModalOpen(false)
-                setTargetCollectionForSearch(null)
-              }
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setIsSearchModalOpen(false)
-                setTargetCollectionForSearch(null)
-              }
-            }}
-          >
-            <div
-              className="search-modal"
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="search-modal-title"
-            >
-              <div className="search-modal-header">
-                <h2 id="search-modal-title" className="search-modal-title">
-                  {targetCollectionForSearch
-                    ? `Adaugă în „${targetCollectionForSearch.title}”`
-                    : `Adaugă în „${getShelfLabel(activeShelf)}”`}
-                </h2>
-                <button
-                  type="button"
-                  className="modal-close-btn"
-                  onClick={() => {
-                    setIsSearchModalOpen(false)
-                    setTargetCollectionForSearch(null)
-                  }}
-                  aria-label="Închide căutarea"
-                  title="Închide"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form className="search-modal-form" onSubmit={handleSearchSubmit}>
-                <div className="search-input-wrapper">
-                  <Search size={18} className="search-input-icon" />
-                  <input
-                    type="text"
-                    className="search-input"
-                    placeholder="Caută după titlu, autor sau ISBN..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    autoFocus
-                  />
-                  {searchQuery ? (
-                    <button
-                      type="button"
-                      className="search-input-clear-btn"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Șterge textul"
-                    >
-                      ×
-                    </button>
-                  ) : null}
-                </div>
-                <button
-                  type="submit"
-                  className="search-submit-btn"
-                  disabled={isSearching || !searchQuery.trim()}
-                >
-                  {isSearching ? <Loader2 size={16} className="spin-icon" /> : 'Caută'}
-                </button>
-              </form>
-
-              {isSearching ? (
-                <div className="search-loading-state">
-                  <Loader2 size={24} className="spin-icon" />
-                  <span>Se caută pe Google Books...</span>
-                </div>
-              ) : searchError ? (
-                <div className="search-error-state">{searchError}</div>
-              ) : hasSearched && searchResults.length === 0 ? (
-                <div className="search-empty-state">
-                  Nu am găsit nicio carte pentru „{searchQuery}”.
-                </div>
-              ) : searchResults.length > 0 ? (
-                <div className="search-results-list">
-                  {searchResults.map((book) => (
-                    <div
-                      key={book.bookId}
-                      className="search-result-item"
-                      onClick={() => handleSelectSearchBook(book)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          handleSelectSearchBook(book)
-                        }
-                      }}
-                    >
-                      <div className="search-result-cover">
-                        {book.imageUrl ? (
-                          <img src={book.imageUrl} alt={book.title} />
-                        ) : (
-                          <div className="search-result-cover-placeholder">📖</div>
-                        )}
-                      </div>
-                      <div className="search-result-info">
-                        <div className="search-result-title" title={book.title}>
-                          {book.title}
-                        </div>
-                        <div className="search-result-author" title={book.author}>
-                          {book.author}
-                        </div>
-                        {(book.publishedYear || book.language || Number(book.pages) > 0) ? (
-                          <div className="search-result-meta">
-                            {book.publishedYear ? (
-                              <span className="search-result-year">
-                                {book.publishedYear}
-                              </span>
-                            ) : null}
-                            {book.language ? (
-                              <span className="search-result-year">
-                                {String(book.language).toUpperCase()}
-                              </span>
-                            ) : null}
-                            {Number(book.pages) > 0 ? (
-                              <span className="search-result-year search-result-pages">
-                                {book.pages} pag.
-                              </span>
-                            ) : null}
+                            <div className="feed-single-book-card">
+                              <div className="loading-cover" style={{ width: 110, height: 165, borderRadius: 8 }} />
+                              <div className="feed-single-book-info" style={{ gap: 8, width: '100%' }}>
+                                <div className="loading-text" style={{ width: '80%', height: 20 }} />
+                                <div className="loading-text short" style={{ width: '50%', height: 16 }} />
+                                <div className="loading-text short" style={{ width: 130, height: 32, borderRadius: 9999, marginTop: 12 }} />
+                              </div>
+                            </div>
                           </div>
-                        ) : null}
+                        ))}
                       </div>
+                    ) : (
+                      <>
+                        <div className="feed-shuffle-banner-wrap">
+                          <div className="feed-shuffle-banner">
+                            <div className="feed-shuffle-banner-left">
+                              <div className="feed-shuffle-cards-icon" aria-hidden="true">
+                                <span className="feed-shuffle-card-back is-left" />
+                                <span className="feed-shuffle-card-back is-right" />
+                                <span className="feed-shuffle-card-front">
+                                  <Shuffle size={15} strokeWidth={2.4} />
+                                </span>
+                              </div>
+                              <div className="feed-shuffle-text">
+                                <h2 className="feed-shuffle-title">Nu știi ce să citești?</h2>
+                                <p className="feed-shuffle-subtitle">Extrage o recomandare</p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="feed-shuffle-btn"
+                              onClick={handleOpenShuffleModal}
+                            >
+                              <span>Amestecă</span>
+                              <ArrowRight size={15} strokeWidth={2.5} />
+                            </button>
+                          </div>
+                        </div>
+                        {feedItems.length === 0 ? (
+                          <div className="feed-empty-state">
+                            <Sparkles size={36} className="feed-empty-icon" />
+                            <h2>Nu există activitate recentă</h2>
+                            <p>Cărțile adăugate pe rafturi sau în colecții vor apărea aici.</p>
+                          </div>
+                        ) : (
+                          <div className="feed-container">
+                            {feedItems.map((event, eventIndex) => {
+                              const isMultiBook = Array.isArray(event.books) && event.books.length > 1
+
+                              if (isMultiBook) {
+                                return (
+                                  <article key={event.id} className="feed-event-card">
+                                    {event.eventType === 'collection_updated' && event.collection ? (
+                                      renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
+                                    ) : (
+                                      renderStandardFeedHeader(event, handleVisitUserProfile, feedFavoriteContext)
+                                    )}
+
+                                    {event.collection?.description && (
+                                      <p className="feed-collection-description">{event.collection.description}</p>
+                                    )}
+
+                                    <div className="feed-multi-books">
+                                      <FeedBooksCarousel>
+                                        {event.books.map((b, bIdx) => {
+                                          const savedShelfLabel = getFeedBookSavedShelfLabel(b)
+                                          const isSaved = Boolean(savedShelfLabel)
+                                          const isAdding = quickAddingBookId === String(b.bookId || b.id)
+                                          return (
+                                            <div key={`${event.id}-${b.bookId || b.id || bIdx}`} className="feed-carousel-card">
+                                              <BookCoverCard
+                                                book={b}
+                                                isPriority={eventIndex < 2 && bIdx < 3}
+                                                onClick={() => handleOpenFeedBook(b, event)}
+                                              />
+                                              <button
+                                                type="button"
+                                                className="feed-carousel-book-title"
+                                                onClick={() => handleOpenFeedBook(b, event)}
+                                                title={b.title}
+                                              >
+                                                {b.title}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
+                                                disabled={isSaved || isAdding}
+                                                onClick={(e) => handleQuickAddFeedBook(b, e)}
+                                                title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
+                                              >
+                                                {isAdding ? (
+                                                  <Loader2 size={11} className="animate-spin" />
+                                                ) : isSaved ? (
+                                                  <Check size={11} strokeWidth={2.5} />
+                                                ) : (
+                                                  <Plus size={11} strokeWidth={2.5} />
+                                                )}
+                                                <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
+                                              </button>
+                                            </div>
+                                          )
+                                        })}
+                                      </FeedBooksCarousel>
+                                    </div>
+                                  </article>
+                                )
+                              }
+
+                              const singleBook = (event.books && event.books[0]) || event.book
+                              if (!singleBook) return null
+
+                              const savedShelfLabel = getFeedBookSavedShelfLabel(singleBook)
+                              const isSaved = Boolean(savedShelfLabel)
+                              const isAdding = quickAddingBookId === String(singleBook.bookId || singleBook.id)
+
+                              return (
+                                <article key={event.id} className="feed-event-card">
+                                  {event.eventType === 'collection_updated' && event.collection ? (
+                                    renderCollectionFeedHeader(event, handleVisitUserProfile, feedFavoriteContext, handleOpenCollectionView)
+                                  ) : (
+                                    renderStandardFeedHeader(event, handleVisitUserProfile, feedFavoriteContext)
+                                  )}
+
+                                  {event.collection?.description && (
+                                    <p className="feed-collection-description">{event.collection.description}</p>
+                                  )}
+
+                                  <div className="feed-single-book-card">
+                                    <div className="feed-single-book-cover">
+                                      <BookCoverCard
+                                        book={singleBook}
+                                        isPriority={eventIndex < 4}
+                                        onClick={() => handleOpenFeedBook(singleBook, event)}
+                                      />
+                                    </div>
+
+                                    <div className="feed-single-book-info">
+                                      <h3
+                                        className="feed-book-title"
+                                        onClick={() => handleOpenFeedBook(singleBook, event)}
+                                        title={singleBook.title}
+                                      >
+                                        {singleBook.title || 'Fără titlu'}
+                                      </h3>
+                                      {singleBook.author && (
+                                        <p className="feed-book-author">{singleBook.author}</p>
+                                      )}
+
+                                      {event.eventType === 'book_rated' && event.metadata?.rating && (
+                                        <div className="feed-book-rating" title={`Rating: ${event.metadata.rating} stele`}>
+                                          {Array.from({ length: 5 }).map((_, i) => (
+                                            <Star
+                                              key={i}
+                                              size={15}
+                                              className={i < Number(event.metadata.rating) ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}
+                                            />
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {singleBook.description && (
+                                        <p className="feed-book-description">{singleBook.description}</p>
+                                      )}
+
+                                      <div className="feed-single-book-actions">
+                                        <button
+                                          type="button"
+                                          className={`feed-quick-add-btn ${isSaved ? 'is-saved' : ''}`}
+                                          disabled={isSaved || isAdding}
+                                          onClick={(e) => handleQuickAddFeedBook(singleBook, e)}
+                                          title={isSaved ? 'Cartea este deja pe raftul tău' : 'Adaugă pe raftul De citit'}
+                                        >
+                                          {isAdding ? (
+                                            <>
+                                              <Loader2 size={14} className="animate-spin" />
+                                              <span>Se adaugă...</span>
+                                            </>
+                                          ) : isSaved ? (
+                                            <>
+                                              <Check size={14} strokeWidth={2.5} />
+                                              <span>{savedShelfLabel}</span>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Plus size={14} strokeWidth={2.5} />
+                                              <span>Vreau să citesc</span>
+                                            </>
+                                          )}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </article>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </section>
+                )
+              })() : activeShelf === 'collections' ? (
+                <section className="collections-section" aria-label="Colecții">
+                  {isLoadingCollections ? (
+                    <div className="books-carousel loading-carousel" aria-live="polite" aria-label="Loading collections">
+                      {Array.from({ length: 4 }).map((_, index) => (
+                        <div key={`loading-col-${index}`} className="book-card loading-card">
+                          <div className="loading-cover" />
+                          <div className="loading-text" />
+                          <div className="loading-text short" />
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        )}
-
-        {viewedCollection && (() => {
-          const colId = String(viewedCollection.id || viewedCollection.collectionId || '')
-          const colOwnerId = String(viewedCollection.userId || '')
-          const colOwnerName = viewedCollection.username || colOwnerId || 'Cineva'
-          const colBooks = Array.isArray(viewedCollection.books)
-            ? viewedCollection.books.map((b, idx) => normalizeCsvBook(b, idx))
-            : []
-          const colBookCount = colBooks.length
-          const colFavCount = Number(viewedCollection.favoriteCount) || 0
-          const canFavCol = Boolean(
-            colId && colOwnerId && colOwnerId !== String(favoritesOwnerId || ''),
-          )
-          const isFavCol = canFavCol && favoriteCollectionIds.has(colId)
-          const updatedLabel = viewedCollection.updatedAt || viewedCollection.createdAt
-
-          return createPortal(
-            <div
-              className="collection-view-modal-backdrop"
-              onClick={handleCloseCollectionView}
-              role="presentation"
-            >
-              <div
-                className="collection-view-modal"
-                onClick={(e) => e.stopPropagation()}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="collection-view-modal-title"
-              >
-                <div className="collection-view-top-bar">
-                  <div className="collection-view-top-bar-inner">
-                    <button
-                      type="button"
-                      className="collection-view-back-pill"
-                      onClick={handleCloseCollectionView}
-                      aria-label="Înapoi"
-                      title="Înapoi"
-                    >
-                      <ArrowLeft size={16} />
-                      <span>Înapoi</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="collection-view-scroll-body">
-                  <div className="collection-view-header-card">
-                    <h2 id="collection-view-modal-title" className="collection-view-title">
-                      {viewedCollection.title}
-                    </h2>
-                    <p className="collection-view-subtitle">
-                      {colBookCount} {colBookCount === 1 ? 'carte' : 'cărți'}
-                      {updatedLabel ? ` · Actualizată ${formatEventTime(updatedLabel)}` : ''}
-                    </p>
-
-                    <div className="collection-view-creator-row">
-                      <button
-                        type="button"
-                        className="collection-view-creator-btn"
-                        onClick={() => {
-                          handleCloseCollectionView()
-                          if (colOwnerId) {
-                            handleVisitUserProfile(colOwnerId, 'collections')
-                          }
-                        }}
-                        title={colOwnerId ? `Vezi profilul lui ${colOwnerName}` : undefined}
-                      >
-                        <span className="feed-avatar-circle">{getUserInitials(colOwnerName)}</span>
-                        <span className="collection-view-creator-name">{colOwnerName}</span>
-                      </button>
-
-                      <div className="collection-view-creator-actions">
+                  ) : filteredUserCollections.length === 0 ? (
+                    <div className="collections-empty-state">
+                      <Library size={32} className="collections-empty-icon" />
+                      <h2>
+                        {activeCollectionFilter === 'saved' && isOwnProfile
+                          ? 'Nu ai salvat încă nicio colecție.'
+                          : userCollections.length > 0 && activeCollectionFilter === 'private'
+                            ? 'Nu există nicio colecție privată.'
+                            : userCollections.length > 0 && activeCollectionFilter === 'public'
+                              ? 'Nu există nicio colecție publică.'
+                              : isOwnProfile
+                                ? 'Nu ai creat încă nicio colecție.'
+                                : 'Acest utilizator nu are încă nicio colecție.'}
+                      </h2>
+                      {isOwnProfile && !showNewCollectionInput ? (
                         <button
                           type="button"
-                          className="collection-view-share-circle"
-                          onClick={() => handleShareCollection(viewedCollection)}
-                          aria-label={copiedCollectionUrl ? 'Link copiat!' : `Distribuie colecția ${viewedCollection.title}`}
-                          title={copiedCollectionUrl ? 'Link copiat!' : 'Distribuie'}
+                          className="collections-new-trigger-btn"
+                          onClick={() => {
+                            setNewCollectionError('')
+                            setShowNewCollectionInput(true)
+                          }}
                         >
-                          {copiedCollectionUrl ? <Check size={16} /> : <Share2 size={16} />}
+                          <Plus size={16} />
+                          <span>Creează prima ta colecție</span>
                         </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="collections-rows-list">
+                      {
+                        filteredUserCollections.map((collection) => {
+                          const activeUser = getActiveCollectionUserId()
+                          const isCollectionOwner = Boolean(
+                            isUserLoggedIn && activeUser && String(collection.userId) === String(activeUser),
+                          )
+                          const isOwnCollectionItem = Boolean(
+                            isUserLoggedIn && favoritesOwnerId && String(collection.userId) === String(favoritesOwnerId),
+                          )
+                          return (
+                            <CollectionRow
+                              key={collection.id}
+                              collection={collection}
+                              isOwner={isCollectionOwner}
+                              isExplore={false}
+                              showCreator={activeCollectionFilter === 'saved' && isOwnProfile}
+                              onSelectCreator={handleSelectExploreCreator}
+                              onAddBookClick={handleOpenAddBookForCollection}
+                              onDeleteCollection={handleDeleteCollection}
+                              onBookClick={handleOpenCollectionBook}
+                              onEditCollection={handleOpenEditCollection}
+                              isFavorite={favoriteCollectionIds.has(String(collection.id))}
+                              onToggleFavorite={isOwnCollectionItem ? undefined : handleToggleFavoriteCollection}
+                            />
+                          )
+                        })
+                      }
+                    </div>
+                  )}
+                </section>
+              ) : (
+                <>
+                  {isLoading || !isShelfReady ? (
+                    <div className="book-controls book-controls-placeholder" aria-hidden="true" />
+                  ) : totalShelfBooks.length > 0 || bookSearchQuery.trim() ? (
+                    <div
+                      className="book-controls"
+                      aria-label="Book controls"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="toolbar-group">
+                        <GlideSelect
+                          options={glideAuthorOptions}
+                          value={activeAuthorFilter}
+                          onChange={(val) => setActiveAuthorFilter(val)}
+                          ariaLabel="Selectează autorul"
+                          showTags
+                          accentColor="var(--accent-200)"
+                          surfaceColor="rgba(15, 23, 42, 0.85)"
+                          highlightColor="rgba(var(--accent-500-rgb), 0.35)"
+                          textColor="#f8fafc"
+                          size="md"
+                          align="left"
+                          placement='bottom'
+                          radius={10}
+                          menuWidth={240}
+                          icon={<UserSearch size={13} strokeWidth={2} />}
+                        />
+                      </div>
 
-                        {canFavCol ? (
-                          <button
-                            type="button"
-                            className={`collection-view-save-pill is-interactive ${isFavCol ? 'is-favorite' : ''}`}
-                            onClick={() => handleToggleFavoriteCollection(viewedCollection)}
-                            aria-pressed={isFavCol}
-                            aria-label={isFavCol ? 'Elimină din colecțiile salvate' : 'Salvează colecția'}
-                            title={isFavCol ? 'Elimină din Salvate' : 'Salvează colecția'}
-                          >
-                            <Bookmark size={15} strokeWidth={2.3} />
-                            <span>
-                              {isFavCol ? 'Salvat' : 'Salvează'}
-                              {colFavCount > 0 ? ` · ${colFavCount}` : ''}
-                            </span>
-                          </button>
-                        ) : colFavCount > 0 ? (
-                          <span
-                            className="collection-view-save-pill is-favorite"
-                            title={`${colFavCount} ${colFavCount === 1 ? 'salvare' : 'salvări'}`}
-                          >
-                            <Bookmark size={15} strokeWidth={2.3} />
-                            <span>Salvat · {colFavCount}</span>
-                          </span>
-                        ) : null}
+                      <div className="toolbar-group">
+                        <GlideSelect
+                          options={glideSortOptions}
+                          value={activeBookSort}
+                          onChange={(val) => setActiveBookSort(val)}
+                          ariaLabel="Sortează cărțile"
+                          accentColor="var(--accent-200)"
+                          surfaceColor="rgba(15, 23, 42, 0.85)"
+                          highlightColor="rgba(var(--accent-500-rgb), 0.35)"
+                          textColor="#f8fafc"
+                          size="md"
+                          align="left"
+                          radius={10}
+                          menuWidth={160}
+                          icon={<ArrowUpDown size={13} strokeWidth={2} />}
+                        />
+                      </div>
+
+                      <div className="toolbar-group">
+                        <ShelfSearchInput
+                          searchQuery={bookSearchQuery}
+                          onSearch={setBookSearchQuery}
+                        />
                       </div>
                     </div>
+                  ) : null}
 
-                    {viewedCollection.description ? (
-                      <p className="collection-view-description">{viewedCollection.description}</p>
-                    ) : null}
-                  </div>
-
-                  <div className="collection-view-grid">
-                    {colBooks.map((b, idx) => {
-                      const bId = String(b.bookId || b.id)
-                      const savedShelfLabel = getFeedBookSavedShelfLabel(b)
-                      const isSaved = Boolean(savedShelfLabel)
-                      const isAdding = quickAddingBookId === bId
-                      return (
-                        <div key={`${colId}-${bId || idx}`} className="collection-view-book-card">
-                          <div className="collection-view-book-cover">
-                            <BookCoverCard
-                              book={b}
-                              isPriority={idx < 4}
-                              onClick={() =>
-                                handleOpenFeedBook(b, {
-                                  collection: viewedCollection,
-                                  books: colBooks,
-                                })
-                              }
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            className="collection-view-book-title"
-                            onClick={() =>
-                              handleOpenFeedBook(b, {
-                                collection: viewedCollection,
-                                books: colBooks,
-                              })
-                            }
-                            title={b.title}
-                          >
-                            {b.title}
-                          </button>
-                          {b.author ? (
-                            <span className="collection-view-book-author" title={b.author}>
-                              {b.author}
-                            </span>
-                          ) : null}
-                          <button
-                            type="button"
-                            className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
-                            disabled={isSaved || isAdding}
-                            onClick={(e) => handleQuickAddFeedBook(b, e)}
-                            title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
-                          >
-                            {isAdding ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : isSaved ? (
-                              <Check size={11} strokeWidth={2.5} />
-                            ) : (
-                              <Plus size={11} strokeWidth={2.5} />
-                            )}
-                            <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
-                          </button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        })()}
-
-        {showShuffleModal && createPortal(
-          <div
-            className="shuffle-modal-backdrop"
-            onClick={() => setShowShuffleModal(false)}
-            role="presentation"
-          >
-            <div
-              className="shuffle-modal"
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Recomandări de cărți"
-            >
-              <div className="shuffle-modal-top-bar">
-                <button
-                  type="button"
-                  className="modal-close-btn"
-                  onClick={() => setShowShuffleModal(false)}
-                  aria-label="Închide"
-                  title="Închide"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <div className="shuffle-modal-body">
-                {isFetchingShuffleBooks ? (
-                  <div className="shuffle-empty-state">
-                    <Loader2 size={28} className="spin-icon" />
-                    <p>Căutăm ceva interesant pentru tine...</p>
-                  </div>
-                ) : shuffleGalleryItems.length > 0 ? (
-                  <>
-                    <div className="shuffle-gallery-stage">
-                      <CircularGallery
-                        key={shuffleRound}
-                        items={shuffleGalleryItems}
-                        bend={6.5}
-                        textColor="#71717a"
-                        borderRadius={0.02}
-                        scrollEase={isShuffling ? 0.35 : 0.1}
-                        itemSize={1.18}
-                        itemAspect={0.7}
-                        gap={0.06}
-                        wave={0}
-                        shadow={0}
-                        scrollSpeed={5}
-                        autoScroll={isShuffling && shuffleCoversReady ? 75 : 0}
-                        snap={!isShuffling}
-                        intro={false}
-                        showTitles={false}
-                        openOnClick={false}
-                        onReady={() => setShuffleCoversReady(true)}
-                        onActiveChange={(index) => setShuffleActiveIndex(index)}
-                        onItemClick={(_item, index) => {
-                          if (isShuffling) return
-                          const clickedBook = shuffleBooks[index]
-                          if (clickedBook) handleOpenFeedBook(clickedBook)
-                        }}
-                      />
-                    </div>
-
-                    <div className="shuffle-controls-row">
+                  <section
+                    className="carousel-panel"
+                    aria-label="Book carousel"
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    onDragStart={(e) => e.preventDefault()}
+                  >
+                    {shouldShowCarouselNavigation && isShelfReady && !isLoading ? (
                       <button
                         type="button"
-                        className="shuffle-again-btn"
-                        onClick={() => startShuffleRound(false)}
-                        disabled={isShuffling || isFetchingShuffleBooks}
+                        className="nav-button"
+                        onClick={() => scrollBooks(-1)}
+                        aria-label="Scroll books left"
                       >
-                        <Shuffle size={16} />
-                        <span>{isShuffling ? 'Se amestecă...' : 'Amestecă din nou'}</span>
+                        ←
+                      </button>
+                    ) : null}
+
+                    {isLoading || !isShelfReady ? (
+                      <div className="books-carousel loading-carousel" aria-live="polite" aria-label="Loading books">
+                        {Array.from({ length: 5 }).map((_, index) => (
+                          <div key={`loading-${index}`} className="book-card loading-card">
+                            <div className="loading-cover" />
+                            <div className="loading-text" />
+                            <div className="loading-text short" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : username && visibleBooks.length === 0 ? (
+                      <div className="books-carousel empty-carousel" aria-live="polite" aria-label="Empty shelf">
+                        <div className="empty-shelf-state">
+                          <h2>{bookSearchQuery.trim() ? 'Nicio carte găsită pentru căutarea ta.' : 'Nu exista nimic pe acest raft.'}</h2>
+                          {bookSearchQuery.trim() ? (
+                            <button
+                              type="button"
+                              className="empty-shelf-clear-search-btn"
+                              onClick={() => setBookSearchQuery('')}
+                            >
+                              Resetează căutarea
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="books-carousel" ref={carouselRef}>
+                        {visibleBooks.slice(0, bookRenderLimit).map((book, index) => {
+
+                          return (
+                            <article key={book.id} className="book-card">
+                              <BookCoverCard
+                                book={book}
+                                isPriority={index < 6}
+                                onClick={(event) => handleBookTap(book, event)}
+                              />
+
+                              <div className="book-meta">
+                                <h2
+                                  onClick={(event) => handleBookTap(book, event)}
+                                  style={{ cursor: 'pointer' }}
+                                >
+                                  {book.title}
+                                </h2>
+                                <p>{book.author}</p>
+                                {activeShelf === 'read' ? (
+                                  <>
+                                    <div className="book-rating" aria-label={`User rating: ${book.rating} out of 5`}>
+                                      {renderStars(book.rating)}
+                                    </div>
+                                  </>
+                                ) : null}
+                                {book.averageRating ? (
+                                  <div className="book-average-rating" aria-label={`Average Goodreads rating: ${book.averageRating}`}>
+                                    <span style={{ marginRight: '4px' }} aria-hidden="true">
+                                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" className="bi bi-people-fill" viewBox="0 0 16 16">
+                                        <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5.784 6A2.24 2.24 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.3 6.3 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1zM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5" />
+                                      </svg>
+                                    </span>
+                                    {book.averageRating.toFixed(2)}
+                                  </div>
+                                ) : null}
+                              </div>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    {shouldShowCarouselNavigation ? (
+                      <button
+                        type="button"
+                        className="nav-button"
+                        onClick={() => scrollBooks(1)}
+                        aria-label="Scroll books right"
+                      >
+                        →
+                      </button>
+                    ) : null}
+
+                  </section>
+                </>
+              )}
+
+              {isVisitingOtherUser && (
+                <button
+                  type="button"
+                  className="back-url-trigger-round"
+                  onClick={handleBackNavigation}
+                  aria-label="Înapoi"
+                  title="Înapoi"
+                >
+                  <ArrowLeft size={18} strokeWidth={2.4} />
+                </button>
+              )}
+
+              {!isCheckingAuth && (
+                supabaseUser ? (
+                  <button
+                    type="button"
+                    className="profile-url-trigger-round"
+                    onClick={handleOpenProfileModal}
+                    aria-label="Profil și încărcare CSV"
+                    title="Profil și încărcare CSV"
+                  >
+                    <UserRoundPen size={18} strokeWidth={2.2} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="profile-url-trigger"
+                    onClick={handleOpenProfileModal}
+                  >
+                    <WandSparkles size={16} strokeWidth={2} />
+                    Creează librăria ta
+                  </button>
+                )
+              )}
+
+              {!isCheckingAuth && isUserLoggedIn && !isExploreMode && (
+                <button
+                  type="button"
+                  className="sticky-add-book-btn"
+                  onClick={() => {
+                    if (activeShelf === 'collections') {
+                      const activeUser = getActiveCollectionUserId()
+                      if (activeUser && String(currentUserId) !== String(activeUser)) {
+                        setCurrentUserId(String(activeUser))
+                        window.history.pushState({}, '', `/${activeUser}/collections`)
+                      }
+                      setNewCollectionError('')
+                      setShowNewCollectionInput(true)
+                      window.scrollTo({ top: 0, behavior: 'smooth' })
+                      return
+                    }
+                    const defaultShelf = SHELF_OPTIONS.some((s) => s.id === activeShelf) ? activeShelf : 'to-read'
+                    setTargetShelf(defaultShelf)
+                    setTargetCollectionForSearch(null)
+                    setIsSearchModalOpen(true)
+                    setSearchError('')
+                  }}
+                  aria-label={
+                    activeShelf === 'collections'
+                      ? 'Creează o colecție nouă'
+                      : `Adaugă o carte în ${getShelfLabel(activeShelf)}`
+                  }
+                  title={
+                    activeShelf === 'collections'
+                      ? 'Creează o colecție nouă'
+                      : `Adaugă o carte în ${getShelfLabel(activeShelf)}`
+                  }
+                >
+                  <Plus size={24} strokeWidth={2.4} />
+                </button>
+              )}
+
+              {showNewCollectionInput && (
+                <div
+                  className="profile-modal-backdrop"
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setShowNewCollectionInput(false)
+                      setNewCollectionTitle('')
+                      setNewCollectionDescription('')
+                      setNewCollectionIsPrivate(false)
+                      setNewCollectionError('')
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setShowNewCollectionInput(false)
+                      setNewCollectionTitle('')
+                      setNewCollectionDescription('')
+                      setNewCollectionIsPrivate(false)
+                      setNewCollectionError('')
+                    }
+                  }}
+                >
+                  <div
+                    className="profile-modal collection-modal"
+                    onClick={(e) => e.stopPropagation()}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="create-collection-modal-title"
+                  >
+                    <div className="search-modal-header">
+                      <h2 id="create-collection-modal-title" className="search-modal-title">
+                        Colecție nouă
+                      </h2>
+                      <button
+                        type="button"
+                        className="modal-close-btn"
+                        onClick={() => {
+                          setShowNewCollectionInput(false)
+                          setNewCollectionTitle('')
+                          setNewCollectionDescription('')
+                          setNewCollectionIsPrivate(false)
+                          setNewCollectionError('')
+                        }}
+                        aria-label="Închide"
+                        title="Închide"
+                      >
+                        <X size={18} />
                       </button>
                     </div>
 
-                    {!isShuffling && selectedShuffleBook && (
-                      <div
-                        className="shuffle-selected-card"
-                        onClick={() => handleOpenFeedBook(selectedShuffleBook)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            handleOpenFeedBook(selectedShuffleBook)
-                          }
-                        }}
-                      >
-                        {selectedShuffleBook.imageUrl ? (
-                          <img
-                            src={selectedShuffleBook.imageUrl}
-                            alt={selectedShuffleBook.title}
-                            className="shuffle-selected-cover"
+                    <form className="collections-new-form" onSubmit={handleCreateCollection}>
+                      {newCollectionError && (
+                        <div className="collections-modal-error" role="alert">
+                          {newCollectionError}
+                        </div>
+                      )}
+
+                      <div className="collections-new-fields">
+                        <label className="collections-modal-label">
+                          <span>Titlu colecție</span>
+                          <input
+                            type="text"
+                            className="search-input collections-modal-input"
+                            placeholder="Ex: Top SF, Cărți de vacanță..."
+                            value={newCollectionTitle}
+                            onChange={(e) => {
+                              setNewCollectionTitle(e.target.value)
+                              if (newCollectionError) setNewCollectionError('')
+                            }}
+                            autoFocus
+                            maxLength={80}
                           />
-                        ) : (
-                          <div className="shuffle-selected-cover-placeholder">
-                            <BookOpen size={22} />
+                        </label>
+
+                        <label className="collections-modal-label">
+                          <div className="collections-modal-label-row">
+                            <span>Descriere scurtă (opțional)</span>
+                            <span className="collections-new-desc-counter">
+                              {newCollectionDescription.length}/140
+                            </span>
                           </div>
-                        )}
-                        <div className="shuffle-selected-info">
-                          <div className="shuffle-selected-top-row">
-                            <span className="shuffle-selected-kicker">Carte selectată</span>
-                            {Number(selectedShuffleBook.pages) > 0 && (
-                              <span className="shuffle-selected-pages">{selectedShuffleBook.pages} pag.</span>
+                          <textarea
+                            className="search-input collections-modal-textarea"
+                            placeholder="O scurtă descriere a colecției (max 140 caractere)..."
+                            value={newCollectionDescription}
+                            onChange={(e) => {
+                              setNewCollectionDescription(e.target.value.slice(0, 140))
+                              if (newCollectionError) setNewCollectionError('')
+                            }}
+                            maxLength={140}
+                            rows={3}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="collections-new-footer">
+                        <label className="collections-new-private-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={newCollectionIsPrivate}
+                            onChange={(e) => setNewCollectionIsPrivate(e.target.checked)}
+                          />
+                          <Lock size={15} />
+                          <span>Colecție privată (vizibilă doar pentru tine)</span>
+                        </label>
+
+                        <div className="collections-new-actions">
+                          <button
+                            type="button"
+                            className="collections-new-cancel-btn"
+                            onClick={() => {
+                              setShowNewCollectionInput(false)
+                              setNewCollectionTitle('')
+                              setNewCollectionDescription('')
+                              setNewCollectionIsPrivate(false)
+                              setNewCollectionError('')
+                            }}
+                          >
+                            Anulează
+                          </button>
+                          <button
+                            type="submit"
+                            className="search-submit-btn"
+                            disabled={isCreatingCollection || !newCollectionTitle.trim()}
+                          >
+                            {isCreatingCollection ? (
+                              <>
+                                <Loader2 size={16} className="spin-icon" />
+                                <span>Se creează...</span>
+                              </>
+                            ) : (
+                              'Creează colecția'
                             )}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {editingCollection && (
+                <div
+                  className="profile-modal-backdrop"
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) {
+                      handleCloseEditCollection()
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      handleCloseEditCollection()
+                    }
+                  }}
+                >
+                  <div
+                    className="profile-modal collection-modal"
+                    onClick={(e) => e.stopPropagation()}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-collection-modal-title"
+                  >
+                    <div className="search-modal-header">
+                      <h2 id="edit-collection-modal-title" className="search-modal-title">
+                        Editează colecția
+                      </h2>
+                      <button
+                        type="button"
+                        className="modal-close-btn"
+                        onClick={handleCloseEditCollection}
+                        aria-label="Închide"
+                        title="Închide"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <form className="collections-new-form" onSubmit={handleSaveEditCollection}>
+                      {editCollectionError && (
+                        <div className="collections-modal-error" role="alert">
+                          {editCollectionError}
+                        </div>
+                      )}
+
+                      <div className="collections-new-fields">
+                        <label className="collections-modal-label">
+                          <span>Titlu colecție</span>
+                          <input
+                            type="text"
+                            className="search-input collections-modal-input"
+                            placeholder="Ex: Top SF, Cărți de vacanță..."
+                            value={editCollectionTitle}
+                            onChange={(e) => {
+                              setEditCollectionTitle(e.target.value)
+                              if (editCollectionError) setEditCollectionError('')
+                            }}
+                            autoFocus
+                            maxLength={80}
+                          />
+                        </label>
+
+                        <label className="collections-modal-label">
+                          <div className="collections-modal-label-row">
+                            <span>Descriere scurtă (opțional)</span>
+                            <span className="collections-new-desc-counter">
+                              {editCollectionDescription.length}/140
+                            </span>
                           </div>
-                          <h3 className="shuffle-selected-title">{selectedShuffleBook.title}</h3>
-                          {selectedShuffleBook.author && (
-                            <p className="shuffle-selected-author">{selectedShuffleBook.author}</p>
-                          )}
-                          <div className="shuffle-selected-actions">
-                            {(() => {
-                              const savedShelfLabel = getFeedBookSavedShelfLabel(selectedShuffleBook)
-                              const isSaved = Boolean(savedShelfLabel)
-                              const isAddingThis = quickAddingBookId === String(selectedShuffleBook.bookId || selectedShuffleBook.id || '')
-                              return (
+                          <textarea
+                            className="search-input collections-modal-textarea"
+                            placeholder="O scurtă descriere a colecției (max 140 caractere)..."
+                            value={editCollectionDescription}
+                            onChange={(e) => {
+                              setEditCollectionDescription(e.target.value.slice(0, 140))
+                              if (editCollectionError) setEditCollectionError('')
+                            }}
+                            maxLength={140}
+                            rows={3}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="collections-new-footer">
+                        <label className="collections-new-private-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={editCollectionIsPrivate}
+                            onChange={(e) => setEditCollectionIsPrivate(e.target.checked)}
+                          />
+                          <Lock size={15} />
+                          <span>Colecție privată (vizibilă doar pentru tine)</span>
+                        </label>
+
+                        <div className="collections-new-actions">
+                          <button
+                            type="button"
+                            className="collections-new-cancel-btn"
+                            onClick={handleCloseEditCollection}
+                          >
+                            Anulează
+                          </button>
+                          <button
+                            type="submit"
+                            className="search-submit-btn"
+                            disabled={isSavingEditCollection || !editCollectionTitle.trim()}
+                          >
+                            {isSavingEditCollection ? (
+                              <>
+                                <Loader2 size={16} className="spin-icon" />
+                                <span>Se salvează...</span>
+                              </>
+                            ) : (
+                              'Save'
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {isSearchModalOpen && !selectedBook && (
+                <div
+                  className="search-modal-backdrop"
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setIsSearchModalOpen(false)
+                      setTargetCollectionForSearch(null)
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setIsSearchModalOpen(false)
+                      setTargetCollectionForSearch(null)
+                    }
+                  }}
+                >
+                  <div
+                    className="search-modal"
+                    onClick={(e) => e.stopPropagation()}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="search-modal-title"
+                  >
+                    <div className="search-modal-header">
+                      <h2 id="search-modal-title" className="search-modal-title">
+                        {targetCollectionForSearch
+                          ? `Adaugă în „${targetCollectionForSearch.title}”`
+                          : `Adaugă în „${getShelfLabel(activeShelf)}”`}
+                      </h2>
+                      <button
+                        type="button"
+                        className="modal-close-btn"
+                        onClick={() => {
+                          setIsSearchModalOpen(false)
+                          setTargetCollectionForSearch(null)
+                        }}
+                        aria-label="Închide căutarea"
+                        title="Închide"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <form className="search-modal-form" onSubmit={handleSearchSubmit}>
+                      <div className="search-input-wrapper">
+                        <Search size={18} className="search-input-icon" />
+                        <input
+                          type="text"
+                          className="search-input"
+                          placeholder="Caută după titlu, autor sau ISBN..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          autoFocus
+                        />
+                        {searchQuery ? (
+                          <button
+                            type="button"
+                            className="search-input-clear-btn"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="Șterge textul"
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                      </div>
+                      <button
+                        type="submit"
+                        className="search-submit-btn"
+                        disabled={isSearching || !searchQuery.trim()}
+                      >
+                        {isSearching ? <Loader2 size={16} className="spin-icon" /> : 'Caută'}
+                      </button>
+                    </form>
+
+                    {isSearching ? (
+                      <div className="search-loading-state">
+                        <Loader2 size={24} className="spin-icon" />
+                        <span>Se caută pe Google Books...</span>
+                      </div>
+                    ) : searchError ? (
+                      <div className="search-error-state">{searchError}</div>
+                    ) : hasSearched && searchResults.length === 0 ? (
+                      <div className="search-empty-state">
+                        Nu am găsit nicio carte pentru „{searchQuery}”.
+                      </div>
+                    ) : searchResults.length > 0 ? (
+                      <div className="search-results-list">
+                        {searchResults.map((book) => (
+                          <div
+                            key={book.bookId}
+                            className="search-result-item"
+                            onClick={() => handleSelectSearchBook(book)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                handleSelectSearchBook(book)
+                              }
+                            }}
+                          >
+                            <div className="search-result-cover">
+                              {book.imageUrl ? (
+                                <img src={book.imageUrl} alt={book.title} />
+                              ) : (
+                                <div className="search-result-cover-placeholder">📖</div>
+                              )}
+                            </div>
+                            <div className="search-result-info">
+                              <div className="search-result-title" title={book.title}>
+                                {book.title}
+                              </div>
+                              <div className="search-result-author" title={book.author}>
+                                {book.author}
+                              </div>
+                              {(book.publishedYear || book.language || Number(book.pages) > 0) ? (
+                                <div className="search-result-meta">
+                                  {book.publishedYear ? (
+                                    <span className="search-result-year">
+                                      {book.publishedYear}
+                                    </span>
+                                  ) : null}
+                                  {book.language ? (
+                                    <span className="search-result-year">
+                                      {String(book.language).toUpperCase()}
+                                    </span>
+                                  ) : null}
+                                  {Number(book.pages) > 0 ? (
+                                    <span className="search-result-year search-result-pages">
+                                      {book.pages} pag.
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {viewedCollection && (() => {
+                const colId = String(viewedCollection.id || viewedCollection.collectionId || '')
+                const colOwnerId = String(viewedCollection.userId || '')
+                const colOwnerName = viewedCollection.username || colOwnerId || 'Cineva'
+                const colBooks = Array.isArray(viewedCollection.books)
+                  ? viewedCollection.books.map((b, idx) => normalizeCsvBook(b, idx))
+                  : []
+                const colBookCount = colBooks.length
+                const colFavCount = Number(viewedCollection.favoriteCount) || 0
+                const canFavCol = Boolean(
+                  colId && colOwnerId && colOwnerId !== String(favoritesOwnerId || ''),
+                )
+                const isFavCol = canFavCol && favoriteCollectionIds.has(colId)
+                const updatedLabel = viewedCollection.updatedAt || viewedCollection.createdAt
+
+                return createPortal(
+                  <div
+                    className="collection-view-modal-backdrop"
+                    onClick={handleCloseCollectionView}
+                    role="presentation"
+                  >
+                    <div
+                      className="collection-view-modal"
+                      onClick={(e) => e.stopPropagation()}
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="collection-view-modal-title"
+                    >
+                      <div className="collection-view-top-bar">
+                        <div className="collection-view-top-bar-inner">
+                          <button
+                            type="button"
+                            className="collection-view-back-pill"
+                            onClick={handleCloseCollectionView}
+                            aria-label="Înapoi"
+                            title="Înapoi"
+                          >
+                            <ArrowLeft size={16} />
+                            <span>Înapoi</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="collection-view-scroll-body">
+                        <div className="collection-view-header-card">
+                          <h2 id="collection-view-modal-title" className="collection-view-title">
+                            {viewedCollection.title}
+                          </h2>
+                          <p className="collection-view-subtitle">
+                            {colBookCount} {colBookCount === 1 ? 'carte' : 'cărți'}
+                            {updatedLabel ? ` · Actualizată ${formatEventTime(updatedLabel)}` : ''}
+                          </p>
+
+                          <div className="collection-view-creator-row">
+                            <button
+                              type="button"
+                              className="collection-view-creator-btn"
+                              onClick={() => {
+                                handleCloseCollectionView()
+                                if (colOwnerId) {
+                                  handleVisitUserProfile(colOwnerId, 'collections')
+                                }
+                              }}
+                              title={colOwnerId ? `Vezi profilul lui ${colOwnerName}` : undefined}
+                            >
+                              <span className="feed-avatar-circle">{getUserInitials(colOwnerName)}</span>
+                              <span className="collection-view-creator-name">{colOwnerName}</span>
+                            </button>
+
+                            <div className="collection-view-creator-actions">
+                              <button
+                                type="button"
+                                className="collection-view-share-circle"
+                                onClick={() => handleShareCollection(viewedCollection)}
+                                aria-label={copiedCollectionUrl ? 'Link copiat!' : `Distribuie colecția ${viewedCollection.title}`}
+                                title={copiedCollectionUrl ? 'Link copiat!' : 'Distribuie'}
+                              >
+                                {copiedCollectionUrl ? <Check size={16} /> : <Share2 size={16} />}
+                              </button>
+
+                              {canFavCol ? (
+                                <button
+                                  type="button"
+                                  className={`collection-view-save-pill is-interactive ${isFavCol ? 'is-favorite' : ''}`}
+                                  onClick={() => handleToggleFavoriteCollection(viewedCollection)}
+                                  aria-pressed={isFavCol}
+                                  aria-label={isFavCol ? 'Elimină din colecțiile salvate' : 'Salvează colecția'}
+                                  title={isFavCol ? 'Elimină din Salvate' : 'Salvează colecția'}
+                                >
+                                  <Bookmark size={15} strokeWidth={2.3} />
+                                  <span>
+                                    {isFavCol ? 'Salvat' : 'Salvează'}
+                                    {colFavCount > 0 ? ` · ${colFavCount}` : ''}
+                                  </span>
+                                </button>
+                              ) : colFavCount > 0 ? (
+                                <span
+                                  className="collection-view-save-pill is-favorite"
+                                  title={`${colFavCount} ${colFavCount === 1 ? 'salvare' : 'salvări'}`}
+                                >
+                                  <Bookmark size={15} strokeWidth={2.3} />
+                                  <span>Salvat · {colFavCount}</span>
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {viewedCollection.description ? (
+                            <p className="collection-view-description">{viewedCollection.description}</p>
+                          ) : null}
+                        </div>
+
+                        <div className="collection-view-grid">
+                          {colBooks.map((b, idx) => {
+                            const bId = String(b.bookId || b.id)
+                            const savedShelfLabel = getFeedBookSavedShelfLabel(b)
+                            const isSaved = Boolean(savedShelfLabel)
+                            const isAdding = quickAddingBookId === bId
+                            return (
+                              <div key={`${colId}-${bId || idx}`} className="collection-view-book-card">
+                                <div className="collection-view-book-cover">
+                                  <BookCoverCard
+                                    book={b}
+                                    isPriority={idx < 4}
+                                    onClick={() =>
+                                      handleOpenFeedBook(b, {
+                                        collection: viewedCollection,
+                                        books: colBooks,
+                                      })
+                                    }
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  className="collection-view-book-title"
+                                  onClick={() =>
+                                    handleOpenFeedBook(b, {
+                                      collection: viewedCollection,
+                                      books: colBooks,
+                                    })
+                                  }
+                                  title={b.title}
+                                >
+                                  {b.title}
+                                </button>
+                                {b.author ? (
+                                  <span className="collection-view-book-author" title={b.author}>
+                                    {b.author}
+                                  </span>
+                                ) : null}
                                 <button
                                   type="button"
                                   className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
-                                  disabled={isSaved || isAddingThis}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleQuickAddFeedBook(selectedShuffleBook, e)
-                                  }}
+                                  disabled={isSaved || isAdding}
+                                  onClick={(e) => handleQuickAddFeedBook(b, e)}
                                   title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
                                 >
-                                  {isAddingThis ? (
-                                    <Loader2 size={11} className="spin-icon" />
+                                  {isAdding ? (
+                                    <Loader2 size={11} className="animate-spin" />
                                   ) : isSaved ? (
                                     <Check size={11} strokeWidth={2.5} />
                                   ) : (
@@ -7713,27 +7569,171 @@ function App() {
                                   )}
                                   <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
                                 </button>
-                              )
-                            })()}
-                            <span className="shuffle-selected-details-hint">Vezi detalii →</span>
-                          </div>
+                              </div>
+                            )
+                          })}
                         </div>
                       </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="shuffle-empty-state">
-                    <p>Nu există suficiente cărți cu copertă disponibile pentru amestecare.</p>
+                    </div>
+                  </div>,
+                  document.body,
+                )
+              })()}
+
+              {showShuffleModal && createPortal(
+                <div
+                  className="shuffle-modal-backdrop"
+                  onClick={() => setShowShuffleModal(false)}
+                  role="presentation"
+                >
+                  <div
+                    className="shuffle-modal"
+                    onClick={(e) => e.stopPropagation()}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Recomandări de cărți"
+                  >
+                    <div className="shuffle-modal-top-bar">
+                      <button
+                        type="button"
+                        className="modal-close-btn"
+                        onClick={() => setShowShuffleModal(false)}
+                        aria-label="Închide"
+                        title="Închide"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <div className="shuffle-modal-body">
+                      {isFetchingShuffleBooks ? (
+                        <div className="shuffle-empty-state">
+                          <Loader2 size={28} className="spin-icon" />
+                          <p>Căutăm ceva interesant pentru tine...</p>
+                        </div>
+                      ) : shuffleGalleryItems.length > 0 ? (
+                        <>
+                          <div className="shuffle-gallery-stage">
+                            <CircularGallery
+                              key={shuffleRound}
+                              items={shuffleGalleryItems}
+                              bend={6.5}
+                              textColor="#71717a"
+                              borderRadius={0.02}
+                              scrollEase={isShuffling ? 0.35 : 0.1}
+                              itemSize={1.18}
+                              itemAspect={0.7}
+                              gap={0.06}
+                              wave={0}
+                              shadow={0}
+                              scrollSpeed={5}
+                              autoScroll={isShuffling && shuffleCoversReady ? 75 : 0}
+                              snap={!isShuffling}
+                              intro={false}
+                              showTitles={false}
+                              openOnClick={false}
+                              onReady={() => setShuffleCoversReady(true)}
+                              onActiveChange={(index) => setShuffleActiveIndex(index)}
+                              onItemClick={(_item, index) => {
+                                if (isShuffling) return
+                                const clickedBook = shuffleBooks[index]
+                                if (clickedBook) handleOpenFeedBook(clickedBook)
+                              }}
+                            />
+                          </div>
+
+                          <div className="shuffle-controls-row">
+                            <button
+                              type="button"
+                              className="shuffle-again-btn"
+                              onClick={() => startShuffleRound(false)}
+                              disabled={isShuffling || isFetchingShuffleBooks}
+                            >
+                              <Shuffle size={16} />
+                              <span>{isShuffling ? 'Se amestecă...' : 'Amestecă din nou'}</span>
+                            </button>
+                          </div>
+
+                          {!isShuffling && selectedShuffleBook && (
+                            <div
+                              className="shuffle-selected-card"
+                              onClick={() => handleOpenFeedBook(selectedShuffleBook)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  handleOpenFeedBook(selectedShuffleBook)
+                                }
+                              }}
+                            >
+                              {selectedShuffleBook.imageUrl ? (
+                                <img
+                                  src={selectedShuffleBook.imageUrl}
+                                  alt={selectedShuffleBook.title}
+                                  className="shuffle-selected-cover"
+                                />
+                              ) : (
+                                <div className="shuffle-selected-cover-placeholder">
+                                  <BookOpen size={22} />
+                                </div>
+                              )}
+                              <div className="shuffle-selected-info">
+                                <div className="shuffle-selected-top-row">
+                                  <span className="shuffle-selected-kicker">Carte selectată</span>
+                                  {Number(selectedShuffleBook.pages) > 0 && (
+                                    <span className="shuffle-selected-pages">{selectedShuffleBook.pages} pag.</span>
+                                  )}
+                                </div>
+                                <h3 className="shuffle-selected-title">{selectedShuffleBook.title}</h3>
+                                {selectedShuffleBook.author && (
+                                  <p className="shuffle-selected-author">{selectedShuffleBook.author}</p>
+                                )}
+                                <div className="shuffle-selected-actions">
+                                  {(() => {
+                                    const savedShelfLabel = getFeedBookSavedShelfLabel(selectedShuffleBook)
+                                    const isSaved = Boolean(savedShelfLabel)
+                                    const isAddingThis = quickAddingBookId === String(selectedShuffleBook.bookId || selectedShuffleBook.id || '')
+                                    return (
+                                      <button
+                                        type="button"
+                                        className={`feed-quick-add-btn-mini ${isSaved ? 'is-saved' : ''}`}
+                                        disabled={isSaved || isAddingThis}
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          handleQuickAddFeedBook(selectedShuffleBook, e)
+                                        }}
+                                        title={isSaved ? savedShelfLabel : 'Adaugă la De citit'}
+                                      >
+                                        {isAddingThis ? (
+                                          <Loader2 size={11} className="spin-icon" />
+                                        ) : isSaved ? (
+                                          <Check size={11} strokeWidth={2.5} />
+                                        ) : (
+                                          <Plus size={11} strokeWidth={2.5} />
+                                        )}
+                                        <span>{isSaved ? savedShelfLabel : 'Adaugă'}</span>
+                                      </button>
+                                    )
+                                  })()}
+                                  <span className="shuffle-selected-details-hint">Vezi detalii →</span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="shuffle-empty-state">
+                          <p>Nu există suficiente cărți cu copertă disponibile pentru amestecare.</p>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-      </main>
-    </div>
-  )
+                </div>,
+                document.body,
+              )}
+            </main>
+          </div>
+        )
 }
 
-export default App
+        export default App
