@@ -614,6 +614,50 @@ function BookCoverCard({
   )
 }
 
+const feedCarouselRegistry = new Set()
+let feedCarouselWinnerEl = null
+let feedCarouselRafId = 0
+
+const updateActiveFeedCarousel = () => {
+  if (typeof window === 'undefined') return
+  const vh = window.innerHeight || document.documentElement?.clientHeight || 0
+  let bestEl = null
+  let bestVisible = 0
+  let bestTop = Infinity
+
+  for (const entry of feedCarouselRegistry) {
+    const el = entry.el
+    if (!el || el.scrollWidth - el.clientWidth <= 4) continue
+    const rect = el.getBoundingClientRect()
+    const visiblePx = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0))
+    if (visiblePx < rect.height * 0.45) continue
+
+    if (
+      visiblePx > bestVisible + 2 ||
+      (Math.abs(visiblePx - bestVisible) <= 2 && rect.top < bestTop)
+    ) {
+      bestEl = el
+      bestVisible = visiblePx
+      bestTop = rect.top
+    }
+  }
+
+  if (bestEl !== feedCarouselWinnerEl) {
+    feedCarouselWinnerEl = bestEl
+    for (const entry of feedCarouselRegistry) {
+      entry.onWinnerChange(entry.el === bestEl)
+    }
+  }
+}
+
+const scheduleFeedCarouselCheck = () => {
+  if (feedCarouselRafId || typeof window === 'undefined') return
+  feedCarouselRafId = window.requestAnimationFrame(() => {
+    feedCarouselRafId = 0
+    updateActiveFeedCarousel()
+  })
+}
+
 function FeedBooksCarousel({ children }) {
   const carouselRef = useRef(null)
   const dragRef = useRef({
@@ -625,9 +669,112 @@ function FeedBooksCarousel({ children }) {
     scrollLeft: 0,
   })
   const tapMovedRef = useRef(false)
+  const [isWinner, setIsWinner] = useState(false)
+  const [isAutoScrolling, setIsAutoScrolling] = useState(false)
+  const isHoveredRef = useRef(false)
+  const pauseUntilRef = useRef(0)
+
+  useEffect(() => {
+    const el = carouselRef.current
+    if (!el) return undefined
+
+    const entry = { el, onWinnerChange: setIsWinner }
+    feedCarouselRegistry.add(entry)
+    scheduleFeedCarouselCheck()
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(() => scheduleFeedCarouselCheck(), {
+            threshold: [0, 0.25, 0.5, 0.75, 1],
+          })
+        : null
+    observer?.observe(el)
+
+    window.addEventListener('scroll', scheduleFeedCarouselCheck, { passive: true })
+    window.addEventListener('resize', scheduleFeedCarouselCheck, { passive: true })
+
+    return () => {
+      feedCarouselRegistry.delete(entry)
+      observer?.disconnect()
+      window.removeEventListener('scroll', scheduleFeedCarouselCheck)
+      window.removeEventListener('resize', scheduleFeedCarouselCheck)
+      scheduleFeedCarouselCheck()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isWinner) {
+      setIsAutoScrolling(false)
+      return undefined
+    }
+    const timer = window.setTimeout(() => {
+      setIsAutoScrolling(true)
+    }, 1900)
+    return () => window.clearTimeout(timer)
+  }, [isWinner])
+
+  useEffect(() => {
+    const el = carouselRef.current
+    if (!isAutoScrolling || !el) return undefined
+
+    let rafId = 0
+    let lastTime = 0
+    let direction = 1
+    let carry = 0
+    let endPauseUntil = 0
+
+    const step = (now) => {
+      rafId = requestAnimationFrame(step)
+      if (document.hidden) {
+        lastTime = 0
+        return
+      }
+      const maxScroll = el.scrollWidth - el.clientWidth
+      if (maxScroll <= 4) return
+
+      if (
+        dragRef.current.isDown ||
+        isHoveredRef.current ||
+        now < pauseUntilRef.current ||
+        now < endPauseUntil
+      ) {
+        lastTime = 0
+        return
+      }
+
+      const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 1 / 60
+      lastTime = now
+
+      carry += direction * 42 * dt
+      const wholePx = carry > 0 ? Math.floor(carry) : Math.ceil(carry)
+      if (wholePx !== 0) {
+        carry -= wholePx
+        const nextLeft = Math.max(0, Math.min(maxScroll, el.scrollLeft + wholePx))
+        el.scrollLeft = nextLeft
+
+        if (direction > 0 && nextLeft >= maxScroll - 1) {
+          direction = -1
+          carry = 0
+          endPauseUntil = now + 1500
+        } else if (direction < 0 && nextLeft <= 1) {
+          direction = 1
+          carry = 0
+          endPauseUntil = now + 1500
+        }
+      }
+    }
+
+    rafId = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafId)
+  }, [isAutoScrolling])
+
+  const pauseAutoScroll = (durationMs = 3000) => {
+    pauseUntilRef.current = performance.now() + durationMs
+  }
 
   const handlePointerDown = (event) => {
     tapMovedRef.current = false
+    pauseAutoScroll(3500)
     if (!carouselRef.current || event.pointerType === 'touch') return
     if (event.button !== 0 && event.pointerType === 'mouse') return
     if (event.target.closest('button, a, input, select')) return
@@ -700,6 +847,14 @@ function FeedBooksCarousel({ children }) {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') isHoveredRef.current = true
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') isHoveredRef.current = false
+      }}
+      onTouchStart={() => pauseAutoScroll(3500)}
+      onWheel={() => pauseAutoScroll(3500)}
       onClickCapture={handleClickCapture}
       onDragStart={(e) => e.preventDefault()}
     >
@@ -5512,7 +5667,7 @@ function App() {
         rafIdRef.current = null
       }
     }
-  }, [isLoading, isExploreMode, visibleBooks, activeShelf, activeAuthorFilter, activeBookSort])
+  }, [isLoading, isShelfReady, isExploreMode, visibleBooks, bookRenderLimit, bookSearchQuery, activeShelf, activeAuthorFilter, activeBookSort])
 
   const profileUserHeaderName =
     displayNameInput.trim() ||
