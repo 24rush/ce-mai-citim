@@ -6323,19 +6323,6 @@ function App() {
                               </div>
                             )}
                           </div>
-
-                          {isOwnCollectionModal ? (
-                            <button
-                              type="button"
-                              className="book-collection-remove-btn"
-                              disabled={isRemovingFromCollection}
-                              onClick={handleRemoveBookFromActiveCollection}
-                              title={`Elimină din colecția „${activeModalCollection.title}”`}
-                              aria-label={`Elimină din colecția „${activeModalCollection.title}”`}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          ) : null}
                         </div>
                       )}
                     </div>
