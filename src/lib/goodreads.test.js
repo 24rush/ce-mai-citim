@@ -4178,7 +4178,7 @@ test('removeBookFromShelf deletes corresponding shelf_add feed event', async () 
     if (sql.includes('DELETE FROM user_shelves')) {
       return [{ user_id: values[0], book_id: values[1] }]
     }
-    if (sql.includes('DELETE FROM feed_events') && sql.includes("event_type = 'shelf_add'")) {
+    if (sql.includes('DELETE FROM feed_events') && sql.includes('shelf_add')) {
       deletedFeedParams = values
       return [{ id: 101 }]
     }
@@ -4238,6 +4238,37 @@ test('updateCollection deletes all feed events when collection becomes private',
   assert.deepEqual(deleteFeedCall.values, ['col-55'])
   const insertFeedCall = executed.find((q) => q.sql.includes('INSERT INTO feed_events'))
   assert.equal(insertFeedCall, undefined, 'Should not insert a feed event when making collection private')
+})
+
+test('recordFeedEvent for book_rated deletes previous shelf_add and book_rated events', async () => {
+  const executed = []
+  const mockQuery = async (sql, values = []) => {
+    executed.push({ sql, values })
+    return [
+      {
+        id: 202,
+        user_id: '12345678',
+        event_type: 'book_rated',
+        book_id: 'gb_dune',
+        collection_id: null,
+        metadata: { rating: 5, shelf: 'read' },
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+  }
+
+  const row = await recordFeedEvent({
+    userId: '12345678',
+    eventType: 'book_rated',
+    bookId: 'gb_dune',
+    metadata: { rating: 5, shelf: 'read' },
+    queryFn: mockQuery,
+  })
+
+  assert.equal(row.id, 202)
+  assert.equal(executed.length, 1)
+  assert.ok(executed[0].sql.includes("event_type IN ('shelf_add', 'book_rated')"))
+  assert.ok(executed[0].sql.includes('INSERT INTO feed_events'))
 })
 
 

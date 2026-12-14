@@ -177,16 +177,23 @@ export const rateBook = async ({ userId, bookId, rating, queryFn }) => {
   const rows = await executeQuery(upsertSql, [cleanUserId, cleanBookId, cleanRating])
   const finalShelf = rows?.[0]?.bookshelves || 'read'
 
-  await recordFeedEvent({
-    userId: cleanUserId,
-    eventType: 'book_rated',
-    bookId: cleanBookId,
-    metadata: {
-      rating: cleanRating,
-      shelf: finalShelf,
-    },
-    queryFn: executeQuery,
-  })
+  if (cleanRating > 0) {
+    await recordFeedEvent({
+      userId: cleanUserId,
+      eventType: 'book_rated',
+      bookId: cleanBookId,
+      metadata: {
+        rating: cleanRating,
+        shelf: finalShelf,
+      },
+      queryFn: executeQuery,
+    })
+  } else {
+    await executeQuery(
+      `DELETE FROM feed_events WHERE user_id = $1 AND book_id = $2 AND event_type = 'book_rated';`,
+      [cleanUserId, cleanBookId],
+    ).catch(() => {})
+  }
 
   return {
     success: true,

@@ -4469,6 +4469,11 @@ function App() {
     const bookId = String(selectedBook.bookId || selectedBook.id || loggedInUserBook?.bookId || '')
     if (!bookId) return
 
+    const prevSavedShelf = savedShelf
+    const prevTargetShelf = targetShelf
+    setTargetShelf(shelfToSave)
+    setSavedShelf(true)
+
     try {
       setIsSavingShelf(true)
       const response = await fetch('/api/shelves', {
@@ -4552,6 +4557,8 @@ function App() {
       })
     } catch (err) {
       console.error('Error saving book to shelf:', err)
+      setSavedShelf(prevSavedShelf)
+      setTargetShelf(prevTargetShelf)
     } finally {
       setIsSavingShelf(false)
     }
@@ -4762,6 +4769,8 @@ function App() {
           ? {
             ...prev,
             bookshelves: '',
+            shelf: '',
+            rating: 0,
             readAt: '',
             'Date Read': '',
           }

@@ -79,6 +79,18 @@ export const recordFeedEvent = async ({
         UNION ALL
         SELECT * FROM inserted_new;
       `.trim()
+    } else if (cleanEventType === 'book_rated' && cleanBookId) {
+      writeSql = `
+        WITH deleted_previous AS (
+          DELETE FROM feed_events
+          WHERE user_id = $1
+            AND book_id = $3
+            AND event_type IN ('shelf_add', 'book_rated')
+        )
+        INSERT INTO feed_events (user_id, event_type, book_id, collection_id, metadata, created_at)
+        VALUES ($1, $2, $3, $4, $5::jsonb, NOW())
+        RETURNING id, user_id, event_type, book_id, collection_id, metadata, created_at;
+      `.trim()
     } else {
       writeSql = `
         INSERT INTO feed_events (user_id, event_type, book_id, collection_id, metadata, created_at)
@@ -115,7 +127,7 @@ export const removeShelfFeedEvent = async ({ userId, bookId, queryFn }) => {
       `DELETE FROM feed_events
        WHERE user_id = $1
          AND book_id = $2
-         AND event_type = 'shelf_add'
+         AND event_type IN ('shelf_add', 'book_rated')
        RETURNING id;`.trim(),
       [cleanUserId, cleanBookId],
     )
