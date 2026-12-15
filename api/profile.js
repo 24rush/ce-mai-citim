@@ -1,4 +1,5 @@
-import { createDefaultDbQuery } from './_lib/db.js'
+import { createClient } from '@supabase/supabase-js'
+import { createDefaultDbQuery, ensureEnvLoaded } from './_lib/db.js'
 import { generateUserId } from './uploadcsv.js'
 import { USER_ID_COOKIE_NAME } from '../src/lib/goodreads.js'
 
@@ -217,9 +218,78 @@ export const syncUserProfile = async ({
     }
 }
 
+export const deleteUserAccount = async ({ authUserId, userId = '', queryFn }) => {
+  const cleanAuthId = String(authUserId || '').trim()
+  const cleanUserId = String(userId || '').trim()
+  if (!cleanAuthId) {
+    throw new Error('authUserId is required.')
+  }
+
+  const executeQuery = queryFn || (await createDefaultDbQuery())
+  const userRows = await executeQuery(
+    `SELECT user_id
+     FROM users
+     WHERE auth_user_id = $1
+       AND COALESCE(auth_user_id, '') NOT LIKE 'seed:%'
+     LIMIT 1;`,
+    [cleanAuthId],
+  )
+
+  const targetUserId = userRows?.[0]?.user_id || (/^[a-zA-Z0-9]{8}$/.test(cleanUserId) ? cleanUserId : '')
+  if (!targetUserId) {
+    return { success: true, deletedUserId: null }
+  }
+
+  // Delete all user-owned records without touching shared books or covers tables
+  await executeQuery(
+    `DELETE FROM collection_favorites
+     WHERE user_id = $1
+        OR collection_id IN (SELECT collection_id FROM collections WHERE user_id = $1);`,
+    [targetUserId],
+  )
+  await executeQuery(
+    `DELETE FROM collection_books
+     WHERE collection_id IN (SELECT collection_id FROM collections WHERE user_id = $1);`,
+    [targetUserId],
+  )
+  await executeQuery(
+    `DELETE FROM feed_events
+     WHERE user_id = $1
+        OR collection_id IN (SELECT collection_id FROM collections WHERE user_id = $1);`,
+    [targetUserId],
+  )
+  await executeQuery('DELETE FROM collections WHERE user_id = $1;', [targetUserId])
+  await executeQuery('DELETE FROM user_shelves WHERE user_id = $1;', [targetUserId])
+  await executeQuery(
+    `DELETE FROM users
+     WHERE user_id = $1
+       AND COALESCE(auth_user_id, '') NOT LIKE 'seed:%';`,
+    [targetUserId],
+  )
+
+  return { success: true, deletedUserId: targetUserId }
+}
+
+const extractBearerToken = (req) => {
+  const header = req?.headers?.authorization || req?.headers?.Authorization || ''
+  const match = String(header).match(/^Bearer\s+(.+)$/i)
+  return match?.[1]?.trim() || ''
+}
+
 export default async function handler(req, res) {
-  if (req.method !== 'POST' && req.method !== 'GET' && req.method !== 'PATCH' && req.method !== 'PUT') {
-    res.setHeader('Allow', 'POST, GET, PATCH, PUT')
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Allow', 'POST, GET, PATCH, PUT, DELETE, OPTIONS')
+    return res.status(204).end ? res.status(204).end() : res.status(204).json({})
+  }
+
+  if (
+    req.method !== 'POST' &&
+    req.method !== 'GET' &&
+    req.method !== 'PATCH' &&
+    req.method !== 'PUT' &&
+    req.method !== 'DELETE'
+  ) {
+    res.setHeader('Allow', 'POST, GET, PATCH, PUT, DELETE, OPTIONS')
     return res.status(405).json({ error: 'Method Not Allowed' })
   }
 
@@ -229,6 +299,87 @@ export default async function handler(req, res) {
       body = JSON.parse(body)
     } catch {
       body = {}
+    }
+  }
+
+  // Handle account deletion
+  if (req.method === 'DELETE' || body.action === 'delete_account') {
+    ensureEnvLoaded()
+    const token = extractBearerToken(req)
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication token is required.' })
+    }
+
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''
+    const supabaseAnonKey =
+      process.env.SUPABASE_ANON_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      ''
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_SERVICE_KEY ||
+      ''
+
+    let authUser = null
+    if (typeof req.verifyAuthToken === 'function') {
+      try {
+        authUser = await req.verifyAuthToken(token)
+      } catch {
+        authUser = null
+      }
+    } else {
+      if (!supabaseUrl || !supabaseAnonKey) {
+        return res.status(500).json({ error: 'Supabase configuration is missing on the server.' })
+      }
+      const authClient = createClient(supabaseUrl, supabaseAnonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+      const { data: userData, error: authErr } = await authClient.auth.getUser(token)
+      if (!authErr && userData?.user?.id) {
+        authUser = userData.user
+      }
+    }
+
+    if (!authUser?.id) {
+      return res.status(401).json({ error: 'Invalid or expired session token.' })
+    }
+
+    if (typeof req.deleteSupabaseUser !== 'function' && (!supabaseUrl || !serviceRoleKey)) {
+      return res.status(500).json({
+        error: 'SUPABASE_SERVICE_ROLE_KEY is missing on the server.',
+      })
+    }
+
+    try {
+      const executeQuery = req.dbQuery || (await createDefaultDbQuery())
+      const dbResult = await deleteUserAccount({
+        authUserId: authUser.id,
+        userId: body.userId || req.query?.userId || '',
+        queryFn: executeQuery,
+      })
+
+      if (typeof req.deleteSupabaseUser === 'function') {
+        await req.deleteSupabaseUser(authUser.id)
+      } else {
+        const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+        const { error: deleteErr } = await adminClient.auth.admin.deleteUser(authUser.id)
+        if (deleteErr) {
+          throw deleteErr
+        }
+      }
+
+      res.setHeader(
+        'Set-Cookie',
+        `${USER_ID_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`,
+      )
+      res.setHeader('Cache-Control', 'no-store')
+      return res.status(200).json(dbResult)
+    } catch (err) {
+      console.error('Failed to delete account:', err)
+      return res.status(500).json({ error: err?.message || 'Failed to delete account.' })
     }
   }
 

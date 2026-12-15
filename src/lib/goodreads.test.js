@@ -4271,6 +4271,49 @@ test('recordFeedEvent for book_rated deletes previous shelf_add and book_rated e
   assert.ok(executed[0].sql.includes('INSERT INTO feed_events'))
 })
 
+test('DELETE /api/profile deletes user records (not books) and deletes Supabase user', async () => {
+  const executed = []
+  let deletedAuthId = ''
+  const mockQuery = async (sql, values = []) => {
+    executed.push({ sql, values })
+    if (sql.includes('SELECT user_id')) {
+      return [{ user_id: 'u8765432' }]
+    }
+    return []
+  }
+
+  const res = createMockRes()
+  await profileHandler(
+    {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer test-token' },
+      body: { userId: 'u8765432' },
+      dbQuery: mockQuery,
+      verifyAuthToken: async () => ({ id: 'auth-uuid-123' }),
+      deleteSupabaseUser: async (id) => {
+        deletedAuthId = id
+      },
+    },
+    res,
+  )
+
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.payload.deletedUserId, 'u8765432')
+  assert.equal(deletedAuthId, 'auth-uuid-123')
+  const deletedTables = executed.map((q) => q.sql)
+  assert.ok(deletedTables.some((s) => s.includes('DELETE FROM collection_favorites')))
+  assert.ok(deletedTables.some((s) => s.includes('DELETE FROM collection_books')))
+  assert.ok(deletedTables.some((s) => s.includes('DELETE FROM feed_events')))
+  assert.ok(deletedTables.some((s) => s.includes('DELETE FROM collections')))
+  assert.ok(deletedTables.some((s) => s.includes('DELETE FROM user_shelves')))
+  assert.ok(deletedTables.some((s) => s.includes('DELETE FROM users')))
+  assert.equal(
+    deletedTables.some((s) => s.includes('DELETE FROM books') || s.includes('DELETE FROM covers')),
+    false,
+    'Shared books and covers must never be deleted',
+  )
+})
+
 
 
 

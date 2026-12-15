@@ -1478,6 +1478,9 @@ function App() {
   const [isSavingName, setIsSavingName] = useState(false)
   const [savedDescription, setSavedDescription] = useState(false)
   const [isSavingDescription, setIsSavingDescription] = useState(false)
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false)
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false)
+  const [deleteAccountError, setDeleteAccountError] = useState('')
   const [generatedProfileUrl, setGeneratedProfileUrl] = useState('')
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('')
   const [copiedUrl, setCopiedUrl] = useState(false)
@@ -2179,6 +2182,50 @@ function App() {
     syncedAuthUserIdRef.current = supabaseUser.id
     syncUserProfileWithServer(supabaseUser)
   }, [supabaseUser, isExploreMode, hasLoadedFeed])
+
+  const handleDeleteAccount = async () => {
+    if (isDeletingAccount) return
+    setIsDeletingAccount(true)
+    setDeleteAccountError('')
+
+    try {
+      let token = supabaseAccessTokenRef.current
+      if (!token) {
+        const supabase = createClient()
+        const { data: sessionData } = await supabase.auth.getSession()
+        token = sessionData?.session?.access_token || ''
+      }
+      if (!token) {
+        throw new Error('Sesiunea a expirat. Te rugăm să te reconectezi și să încerci din nou.')
+      }
+
+      const activeUser = cookieUserId || getUserIdFromCookie() || ''
+      const res = await fetch('/api/profile', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ userId: activeUser }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        throw new Error(data?.error || 'Nu am putut șterge contul.')
+      }
+
+      setConfirmDeleteAccount(false)
+      setUserShelvesByBookId({})
+      setFavoriteCollections([])
+      setShowProfileModal(false)
+      await handleSignOut()
+      setFeedFetchTrigger((prev) => prev + 1)
+    } catch (err) {
+      console.error('Failed to delete account:', err)
+      setDeleteAccountError(err?.message || 'Nu am putut șterge contul.')
+    } finally {
+      setIsDeletingAccount(false)
+    }
+  }
 
   const handleSignOut = async () => {
     try {
@@ -6593,6 +6640,29 @@ function App() {
                             </div>
                           ) : null}
 
+                          <div className="profile-panel profile-panel-danger">
+                            <div className="profile-panel-header">
+                              <span className="profile-panel-title">Ștergere cont</span>
+                            </div>
+                            <p className="profile-panel-description">
+                              Șterge definitiv contul, rafturile, colecțiile și activitatea ta.
+                            </p>
+
+                            <div className="profile-csv-center-action">
+                              <button
+                                type="button"
+                                className="profile-delete-account-btn"
+                                onClick={() => {
+                                  setDeleteAccountError('')
+                                  setConfirmDeleteAccount(true)
+                                }}
+                              >
+                                <Trash2 size={16} />
+                                <span>Șterge contul</span>
+                              </button>
+                            </div>
+                          </div>
+
                           {isAdminUser ? (
                             <button
                               type="button"
@@ -6626,6 +6696,66 @@ function App() {
                   </div>
                 ) : null
               }
+
+              {confirmDeleteAccount && typeof document !== 'undefined'
+                ? createPortal(
+                    <div
+                      className="collection-delete-confirm-overlay"
+                      onClick={() => {
+                        if (!isDeletingAccount) {
+                          setConfirmDeleteAccount(false)
+                          setDeleteAccountError('')
+                        }
+                      }}
+                      role="presentation"
+                    >
+                      <div
+                        className="collection-delete-confirm-card"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-account-confirm-title"
+                      >
+                        <div className="collection-delete-confirm-icon-wrap">
+                          <Trash2 size={20} />
+                        </div>
+                        <h3 id="delete-account-confirm-title" className="collection-delete-confirm-title">
+                          Ștergere cont
+                        </h3>
+                        <p className="collection-delete-confirm-desc">
+                          Ești sigur că vrei să îți ștergi definitiv contul? Această acțiune nu poate fi anulată.
+                        </p>
+                        {deleteAccountError ? (
+                          <div className="profile-modal-error" style={{ marginBottom: 14, width: '100%' }}>
+                            {deleteAccountError}
+                          </div>
+                        ) : null}
+                        <div className="collection-delete-confirm-btns">
+                          <button
+                            type="button"
+                            className="collection-delete-confirm-cancel"
+                            onClick={() => {
+                              setConfirmDeleteAccount(false)
+                              setDeleteAccountError('')
+                            }}
+                            disabled={isDeletingAccount}
+                          >
+                            Anulează
+                          </button>
+                          <button
+                            type="button"
+                            className="collection-delete-confirm-delete"
+                            onClick={handleDeleteAccount}
+                            disabled={isDeletingAccount}
+                          >
+                            {isDeletingAccount ? <Loader2 size={14} className="spin-icon" /> : 'Șterge contul'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>,
+                    document.body
+                  )
+                : null}
 
               {error ? <div className="status-banner">{error}</div> : null}
 
